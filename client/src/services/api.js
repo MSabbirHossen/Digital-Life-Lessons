@@ -1,50 +1,38 @@
 import axios from "axios";
+import { auth } from "../config/firebase";
 
-const FALLBACK_API_BASE_URL =
-  "https://digital-life-lessons-server.vercel.app/api";
-
-const configuredApiBaseUrl =
+const configuredUrl =
   import.meta.env.VITE_API_BASE_URL ||
-  import.meta.env.VITE_API_URL ||
-  FALLBACK_API_BASE_URL;
-
-const normalizeApiBaseUrl = (url) => {
-  const trimmedUrl = url.replace(/\/+$/, "");
-  return trimmedUrl.endsWith("/api") ? trimmedUrl : `${trimmedUrl}/api`;
-};
-
-const API_BASE_URL = normalizeApiBaseUrl(configuredApiBaseUrl);
+  "https://digital-life-lessons-server.vercel.app/api";
+const trimmedUrl = configuredUrl.replace(/\/+$/, "");
 
 const api = axios.create({
-  baseURL: API_BASE_URL,
-  headers: {
-    "Content-Type": "application/json",
-  },
+  baseURL: trimmedUrl.endsWith("/api") ? trimmedUrl : `${trimmedUrl}/api`,
+  timeout: 20_000,
 });
 
-// Add token to requests
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem("authToken");
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error),
-);
+// Firebase renews tokens itself, so ask for a fresh one on every request
+// instead of storing a copy that expires after an hour.
+api.interceptors.request.use(async (config) => {
+  await auth.authStateReady();
+  const token = await auth.currentUser?.getIdToken();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
 
-// Handle response errors
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem("authToken");
-      localStorage.removeItem("user");
-      window.dispatchEvent(new Event("auth:unauthorized"));
-    }
-    return Promise.reject(error);
-  },
-);
+api.interceptors.response.use(undefined, async (error) => {
+  const { config, response } = error;
+  if (response?.status === 401 && auth.currentUser && !config.retried) {
+    await auth.currentUser.getIdToken(true);
+    return api({ ...config, retried: true });
+  }
+  throw error;
+});
+
+/** Turns any failed request into one sentence a person can act on. */
+export const errorMessage = (error, fallback = "Something went wrong.") => {
+  if (error?.response) return error.response.data?.message || fallback;
+  return "We could not reach the server. Check your connection and try again.";
+};
 
 export default api;

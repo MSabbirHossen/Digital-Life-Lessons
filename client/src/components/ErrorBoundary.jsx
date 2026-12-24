@@ -1,10 +1,7 @@
 import { Component } from "react";
 
 export class ErrorBoundary extends Component {
-  constructor(props) {
-    super(props);
-    this.state = { hasError: false };
-  }
+  state = { hasError: false };
 
   static getDerivedStateFromError() {
     return { hasError: true };
@@ -15,28 +12,21 @@ export class ErrorBoundary extends Component {
   }
 
   render() {
-    if (this.state.hasError) {
-      return (
-        <div className="min-h-[60vh] flex items-center justify-center bg-gray-50 px-4">
-          <div className="bg-white rounded-lg shadow p-8 max-w-lg text-center">
-            <h1 className="text-2xl font-bold text-primary mb-3">
-              Something went wrong
-            </h1>
-            <p className="text-gray-600 mb-6">
-              The page could not be rendered. Please refresh and try again.
-            </p>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="btn-primary"
-            >
-              Refresh
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    return this.props.children;
+    if (!this.state.hasError) return this.props.children;
+    return (
+      <div role="alert" className="mx-auto max-w-page px-4 py-20 sm:px-6">
+        <h1 className="text-3xl font-bold">This page stopped working</h1>
+        <p className="mt-3 max-w-prose text-muted">
+          Reload to try again. Anything you already published is safe.
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="btn btn-primary mt-6"
+        >
+          Reload page
+        </button>
+      </div>
+    );
   }
 }

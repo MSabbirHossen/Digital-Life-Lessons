@@ -22,6 +22,11 @@ if (missing.length > 0) {
   );
 }
 
+// With this set, the Firebase SDK accepts unsigned tokens.
+if (nodeEnv === "production" && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+  throw new Error("FIREBASE_AUTH_EMULATOR_HOST must not be set in production.");
+}
+
 const clientUrls = (process.env.CLIENT_URL || "http://localhost:5173")
   .split(",")
   .map((url) => url.trim().replace(/\/+$/, ""))
