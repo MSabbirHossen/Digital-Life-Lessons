@@ -1,39 +1,23 @@
 import mongoose from "mongoose";
 import { config } from "./config.js";
 
-let cached = global.mongoose;
+// Cached on globalThis so warm serverless invocations reuse one connection.
+const cache = (globalThis.__mongoose ??= { promise: null });
 
-if (!cached) {
-  cached = global.mongoose = { conn: null, promise: null };
-}
-
-export const connectDB = async () => {
-  if (cached.conn) {
-    return cached.conn;
+export const connectDB = () => {
+  if (mongoose.connection.readyState === 1) {
+    return Promise.resolve(mongoose);
   }
 
-  if (!cached.promise) {
-    cached.promise = mongoose
-      .connect(config.mongodbUri, {
-        dbName: config.mongodbDbName,
-        serverSelectionTimeoutMS: 5000,
-        socketTimeoutMS: 45000,
-        maxPoolSize: 10,
-        minPoolSize: 1,
-      })
-      .then((mongoose) => {
-        console.log("✅ MongoDB connected successfully");
-        return mongoose;
-      })
-      .catch((error) => {
-        console.error("❌ MongoDB connection failed:", error.message);
-        cached.promise = null;
-        throw error;
-      });
-  }
+  cache.promise ??= mongoose
+    .connect(config.mongodbUri, {
+      dbName: config.mongodbDbName,
+      serverSelectionTimeoutMS: 5000,
+      maxPoolSize: 10,
+    })
+    .finally(() => {
+      cache.promise = null;
+    });
 
-  cached.conn = await cached.promise;
-  return cached.conn;
+  return cache.promise;
 };
-
-export default mongoose;

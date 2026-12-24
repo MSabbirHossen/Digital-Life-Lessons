@@ -6,7 +6,6 @@ const webhookLogSchema = new mongoose.Schema(
       type: String,
       required: true,
       unique: true,
-      index: true,
     },
     eventType: {
       type: String,
@@ -29,11 +28,13 @@ const webhookLogSchema = new mongoose.Schema(
       default: {},
     },
   },
-  {
-    timestamps: true,
-    // Auto-delete webhooks after 30 days
-    expires: 2592000,
-  },
+  { timestamps: true },
+);
+
+// Stripe stops retrying after three days, so 30 days of history is plenty.
+webhookLogSchema.index(
+  { createdAt: 1 },
+  { expireAfterSeconds: 30 * 24 * 60 * 60 },
 );
 
 export default mongoose.model("WebhookLog", webhookLogSchema);

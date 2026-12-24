@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { ROLES } from "../constants.js";
 
 const userSchema = new mongoose.Schema(
   {
@@ -24,7 +25,7 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ["user", "admin", "moderator"],
+      enum: ROLES,
       default: "user",
     },
     isPremium: {
@@ -47,13 +48,16 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    // Links a refund or lost dispute back to the account that paid.
+    stripePaymentIntentId: {
+      type: String,
+      default: null,
+    },
   },
   { timestamps: true },
 );
 
-// ✅ Add database indexes for query optimization
-userSchema.index({ uid: 1 });
-userSchema.index({ email: 1 });
 userSchema.index({ role: 1 });
+userSchema.index({ stripePaymentIntentId: 1 }, { sparse: true });
 
 export default mongoose.model("User", userSchema);

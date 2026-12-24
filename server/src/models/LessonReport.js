@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { REPORT_REASONS } from "../constants.js";
 
 const lessonReportSchema = new mongoose.Schema(
   {
@@ -15,14 +16,7 @@ const lessonReportSchema = new mongoose.Schema(
     reason: {
       type: String,
       required: true,
-      enum: [
-        "Inappropriate Content",
-        "Hate Speech or Harassment",
-        "Misleading or False Information",
-        "Spam or Promotional Content",
-        "Sensitive or Disturbing Content",
-        "Other",
-      ],
+      enum: REPORT_REASONS,
     },
     description: {
       type: String,
@@ -37,14 +31,11 @@ const lessonReportSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-// ✅ Add database indexes for query optimization
-lessonReportSchema.index({ lessonId: 1 });
 lessonReportSchema.index({ reporterUserId: 1 });
 lessonReportSchema.index(
   { lessonId: 1, reporterUserId: 1 },
   { unique: true },
 );
-lessonReportSchema.index({ status: 1 });
-lessonReportSchema.index({ createdAt: -1 });
+lessonReportSchema.index({ status: 1, createdAt: -1 });
 
 export default mongoose.model("LessonReport", lessonReportSchema);

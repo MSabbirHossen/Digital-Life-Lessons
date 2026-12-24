@@ -1,507 +1,79 @@
-# Digital Life Lessons - Full Stack MERN Application
+# Digital Life Lessons
 
-A comprehensive platform where users can create, share, and discover meaningful life lessons and personal growth insights. Built with React, Node.js, Express, MongoDB, Firebase, and Stripe.
+A site where people write down what life taught them and read what it taught others. Lessons can be public or private, and free or for Premium members, who pay once.
 
-**🌐 Live Demo:** [https://digital-life-lessons-client.vercel.app/](https://digital-life-lessons-client.vercel.app/)
+Live site: https://digital-life-lessons-client.vercel.app
 
----
+## What is in here
 
-## 📑 Table of Contents
+| Folder | What it is |
+| --- | --- |
+| `client/` | Web app: React 19, Vite, Tailwind CSS |
+| `server/` | API: Node.js, Express 5, MongoDB (Mongoose) |
 
-1. [Features](#-features)
-2. [Tech Stack](#-tech-stack)
-3. [Project Structure](#-project-structure)
-4. [Prerequisites](#-prerequisites)
-5. [Quick Start](#-quick-start)
-6. [Environment Setup](#-environment-setup)
-7. [Database Setup](#-database-setup)
-8. [API Documentation](#-api-documentation)
-9. [Deployment](#-deployment)
-10. [Troubleshooting](#-troubleshooting)
-11. [Contributing](#-contributing)
+Firebase handles sign-in (email and Google). Stripe handles the Premium payment.
 
----
+## Run it locally
 
-## ✨ Features
-
-### Core Functionality
-- ✅ User authentication (Email/Password + Google OAuth)
-- ✅ Lesson CRUD operations (Create, Read, Update, Delete)
-- ✅ Public/Private lesson visibility
-- ✅ Free/Premium access levels with Stripe payment integration
-- ✅ Like, comment, and favorite lessons
-- ✅ Search, filter, and sort lessons
-- ✅ Lesson reporting system for moderation
-- ✅ Admin dashboard for content moderation
-- ✅ Role-based access control (Free User, Premium User, Admin)
-- ✅ Responsive design (Mobile, Tablet, Desktop)
-
-### User Experience
-- User profiles with contribution stats
-- Favorites management
-- Comment system with nested discussions
-- Premium content protection with blur/lock UI
-- Real-time UI updates
-- Toast notifications (no alert())
-- Loading states and error handling
-
----
-
-## 🛠️ Tech Stack
-
-### Frontend
-- **React** 18 - UI framework
-- **Vite** - Build tool and dev server
-- **Tailwind CSS** - Utility-first CSS framework
-- **React Router v6** - Client-side routing
-- **Axios** - HTTP client
-- **Firebase** - Authentication
-- **React Context API** - State management
-- **React Toastify** - Toast notifications
-
-### Backend
-- **Node.js** - JavaScript runtime
-- **Express.js** - Web framework
-- **MongoDB** - NoSQL database
-- **Mongoose** - Object Data Modeling (ODM)
-- **Firebase Admin SDK** - Server-side authentication
-- **Stripe API** - Payment processing
-
----
-
-## 📁 Project Structure
-
-```
-digital-life-lessons/
-├── client/                          # React Frontend (Vite)
-│   ├── src/
-│   │   ├── components/             # Reusable React components
-│   │   │   ├── Navbar.jsx
-│   │   │   ├── Footer.jsx
-│   │   │   ├── LessonCard.jsx
-│   │   │   └── PrivateRoute.jsx
-│   │   ├── pages/                  # Page components
-│   │   │   ├── Home.jsx
-│   │   │   ├── PublicLessons.jsx
-│   │   │   ├── LessonDetailsPage.jsx
-│   │   │   ├── Login.jsx
-│   │   │   ├── Register.jsx
-│   │   │   └── AdminDashboardPage.jsx
-│   │   ├── hooks/                  # Custom React hooks
-│   │   │   ├── useLessons.js
-│   │   │   ├── useFavorites.js
-│   │   │   └── useInteractions.js
-│   │   ├── context/                # React Context
-│   │   │   └── AuthContext.jsx
-│   │   ├── services/               # API services (Axios)
-│   │   │   └── api.js
-│   │   ├── config/                 # Firebase config
-│   │   │   └── firebase.js
-│   │   ├── styles/                 # Global CSS + Tailwind
-│   │   │   └── index.css
-│   │   ├── App.jsx                 # Main app with routing
-│   │   └── main.jsx                # Entry point
-│   ├── public/                     # Static assets
-│   ├── index.html
-│   ├── vite.config.js
-│   ├── tailwind.config.js
-│   ├── postcss.config.js
-│   ├── package.json
-│   └── .env.example
-│
-└── server/                          # Express Backend
-    ├── src/
-    │   ├── controllers/            # Business logic
-    │   ├── routes/                 # API routes
-    │   ├── models/                 # Mongoose schemas
-    │   │   ├── User.js
-    │   │   ├── Lesson.js
-    │   │   ├── Comment.js
-    │   │   └── Report.js
-    │   ├── middleware/             # Auth, error handling
-    │   │   ├── authMiddleware.js
-    │   │   └── errorHandler.js
-    │   ├── config/                 # Database, Firebase, env
-    │   │   ├── db.js
-    │   │   └── firebase.js
-    │   └── index.js                # Express app entry
-    ├── serviceAccountKey.json      # Firebase credentials
-    ├── package.json
-    └── .env.example
-```
-
----
-
-## 📋 Prerequisites
-
-Before starting, ensure you have:
-
-- **Node.js** v16 or higher
-- **npm** or **yarn** package manager
-- **MongoDB Atlas** account (for database)
-- **Firebase** project (for authentication)
-- **Stripe** account (for payment processing)
-
----
-
-## 🚀 Quick Start
-
-### 1. Clone Repository
-
-```bash
-git clone https://github.com/MSabbirHossen/Digital-Life-Lessons.git
-cd digital-life-lessons
-```
-
-### 2. Backend Setup
+You need Node.js 24.12 or newer, a MongoDB database, a Firebase project and a Stripe account in test mode.
 
 ```bash
 cd server
-
-# Install dependencies
 npm install
-
-# Create environment file
-cp .env.example .env
-
-# Start development server
-npm run dev
+cp .env.example .env    # then fill it in
+npm run dev             # http://localhost:5000
 ```
-
-Server runs on **http://localhost:5000**
-
-### 3. Frontend Setup
 
 ```bash
-cd ../client
-
-# Install dependencies
+cd client
 npm install
-
-# Create environment file
-cp .env.example .env
-
-# Start development server
-npm run dev
+cp .env.example .env    # then fill it in
+npm run dev             # http://localhost:5173
 ```
 
-Client runs on **http://localhost:5173**
+Both `.env.example` files explain every setting. The server stops with a clear message if one is missing.
 
----
+To receive Stripe events locally:
 
-## 🔐 Environment Setup
-
-### Backend Environment Variables (.env)
-
-```env
-# Server
-PORT=5000
-NODE_ENV=development
-CLIENT_URL=http://localhost:5173
-
-# MongoDB
-MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/digital-life-lessons
-
-# Firebase Admin SDK
-FIREBASE_PROJECT_ID=your_project_id
-FIREBASE_PRIVATE_KEY_ID=your_key_id
-FIREBASE_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n
-FIREBASE_CLIENT_EMAIL=your_service_account@your_project.iam.gserviceaccount.com
-FIREBASE_CLIENT_ID=your_client_id
-
-# Stripe
-STRIPE_SECRET_KEY=sk_test_...
-STRIPE_PUBLIC_KEY=pk_test_...
-STRIPE_WEBHOOK_SECRET=whsec_...
+```bash
+stripe listen --forward-to localhost:5000/api/stripe/webhook
 ```
 
-### Frontend Environment Variables (.env)
+## Check your changes
 
-```env
-# API
-VITE_API_BASE_URL=http://localhost:5000/api
+| Command | Where | What it does |
+| --- | --- | --- |
+| `npm run lint` | both | ESLint |
+| `npm run test:ci` | both | Unit and API tests. The API tests use an in-memory MongoDB. |
+| `npm run test:e2e` | `client` | Real browser against the real API, on desktop and mobile sizes, with accessibility checks. Needs `npm install` in `server` too. |
 
-# Firebase Web SDK
-VITE_FIREBASE_API_KEY=your_api_key
-VITE_FIREBASE_AUTH_DOMAIN=your_auth_domain.firebaseapp.com
-VITE_FIREBASE_PROJECT_ID=your_project_id
-VITE_FIREBASE_STORAGE_BUCKET=your_bucket.appspot.com
-VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
-VITE_FIREBASE_APP_ID=your_app_id
+The browser tests need no accounts or keys. Run `npx playwright install chromium` once, or set `PW_CHANNEL=chrome` to use your installed Chrome.
 
-# Stripe
-VITE_STRIPE_PUBLIC_KEY=pk_test_...
-```
+## Who can do what
 
----
+| Role | Can |
+| --- | --- |
+| Visitor | Read free public lessons |
+| Member | Write, like, save, comment and report |
+| Premium member | Also read and publish premium lessons |
+| Moderator | Also review reports, and feature or delete lessons and comments |
+| Admin | Also edit any lesson, manage members and see site statistics |
 
-## 🔑 Firebase Setup
+To make the first admin, set `ADMIN_EMAIL` on the server. That person becomes an admin when they sign in with that address, once it is verified. After that, admins assign roles on the Members page.
 
-### Step 1: Create Firebase Project
+## Deploy
 
-1. Go to [Firebase Console](https://console.firebase.google.com)
-2. Click "Create Project"
-3. Enable Firestore and Authentication
+**API.** On Vercel, set the root directory to `server`. Any Node.js 24 host also works with `npm start`. Set everything in `server/.env.example`. In production `CLIENT_URL` is required and must be the exact address of the site.
 
-### Step 2: Configure Authentication
+**Web app.** Set the root directory to `client` and set everything in `client/.env.example`. `vercel.json` and `firebase.json` contain the security headers. If your API is not at `digital-life-lessons-server.vercel.app`, change that address in `connect-src` in the file your host uses, or browsers will block it.
 
-1. Navigate to **Authentication** → **Sign-in method**
-2. Enable **Email/Password**
-3. Enable **Google OAuth**
-4. Add authorized redirect URI: `http://localhost:5173`
+**Firebase.** Add the site's domain under Authentication > Settings > Authorized domains.
 
-### Step 3: Get Credentials
+**Stripe.** Add a webhook to `https://<your API>/api/stripe/webhook` with these events:
 
-1. Go to **Project Settings** → **Service Account**
-2. Click **Generate new private key**
-3. Download JSON file for server `.env`
-4. Copy Web SDK credentials for client `.env`
+- `checkout.session.completed`
+- `checkout.session.async_payment_succeeded`
+- `charge.refunded`
+- `charge.dispute.closed`
 
----
-
-## 💳 Stripe Configuration
-
-### Step 1: Create Stripe Account
-
-1. Go to [Stripe Dashboard](https://dashboard.stripe.com)
-2. Create a test account
-
-### Step 2: Get API Keys
-
-1. Navigate to **API Keys** section
-2. Copy **Publishable Key** and **Secret Key**
-3. Add both keys to backend and frontend `.env` files
-
-### Step 3: Test Cards
-
-| Card Number | Purpose |
-|-------------|---------|
-| `4242 4242 4242 4242` | Successful payment |
-| `4000 0000 0000 9995` | Requires authentication |
-
-### Step 4: Setup Webhook (Production)
-
-1. Create webhook endpoint: `/api/stripe/webhook`
-2. Subscribe to: `checkout.session.completed`
-
----
-
-## 📊 MongoDB Setup
-
-### Step 1: Create MongoDB Atlas Account
-
-1. Go to [MongoDB Atlas](https://www.mongodb.com/cloud/atlas)
-2. Create a new cluster
-3. Add your IP to allowlist (or allow all: `0.0.0.0/0`)
-
-### Step 2: Get Connection String
-
-```
-mongodb+srv://username:password@cluster.mongodb.net/digital-life-lessons
-```
-
-### Collections Created Automatically
-
-- `users` - User accounts and premium status
-- `lessons` - Published lessons
-- `comments` - Lesson comments
-- `favorites` - User favorite lessons
-- `lessonreports` - Reported inappropriate content
-
----
-
-## 📚 API Documentation
-
-### Base URL
-```
-http://localhost:5000/api
-```
-
-### Authentication Endpoints
-
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| POST | `/auth/register` | Register new user | ❌ |
-| GET | `/auth/me` | Get current user | ✅ |
-| PUT | `/auth/profile` | Update profile | ✅ |
-| GET | `/auth/user/:id` | Get public user profile | ❌ |
-
-### Lesson Endpoints
-
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| GET | `/lessons/public` | Get all public lessons | ❌ |
-| POST | `/lessons` | Create lesson | ✅ |
-| GET | `/lessons/:id` | Get single lesson | ❌ |
-| PUT | `/lessons/:id` | Update lesson | ✅ |
-| DELETE | `/lessons/:id` | Delete lesson | ✅ |
-| GET | `/lessons/user/my-lessons` | Get user's lessons | ✅ |
-
-### Interactions Endpoints
-
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| POST | `/lessons/:id/like` | Like/unlike lesson | ✅ |
-| POST | `/lessons/:id/comment` | Add comment | ✅ |
-| DELETE | `/lessons/:id/comment/:commentId` | Delete comment | ✅ |
-
-### Favorites Endpoints
-
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| POST | `/lessons/favorites/add` | Add to favorites | ✅ |
-| POST | `/lessons/favorites/remove` | Remove from favorites | ✅ |
-| GET | `/lessons/favorites/my-favorites` | Get user's favorites | ✅ |
-| GET | `/lessons/favorites/check/:lessonId` | Check if favorited | ✅ |
-
-### Reports Endpoints
-
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| POST | `/lessons/:id/report` | Report lesson | ✅ |
-| GET | `/lessons/admin/reports/all` | Get all reports | ✅ (Admin) |
-| POST | `/lessons/admin/reports/:reportId/resolve` | Resolve report | ✅ (Admin) |
-| DELETE | `/lessons/admin/reports/:lessonId/delete` | Delete reported lesson | ✅ (Admin) |
-
-### Payment Endpoints
-
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| POST | `/stripe/create-checkout-session` | Create checkout session | ✅ |
-| POST | `/stripe/verify-payment` | Verify payment | ✅ |
-| GET | `/stripe/payment-status` | Check premium status | ✅ |
-| POST | `/stripe/webhook` | Stripe webhook | ❌ |
-
-### Admin Endpoints
-
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| GET | `/auth/admin/users` | List all users | ✅ (Admin) |
-| POST | `/auth/admin/promote` | Promote user to admin | ✅ (Admin) |
-| POST | `/auth/admin/delete-user` | Delete user | ✅ (Admin) |
-
----
-
-## 🚀 Deployment
-
-### Backend Deployment (Render)
-
-1. **Push to GitHub**
-   ```bash
-   git add .
-   git commit -m "Ready for deployment"
-   git push origin main
-   ```
-
-2. **Deploy on Render**
-   - Go to [Render](https://render.com)
-   - Create new Web Service
-   - Connect GitHub repository
-   - **Build Command:** `npm install`
-   - **Start Command:** `npm start`
-   - Add Environment Variables from `.env`
-   - Deploy
-
-3. **Update Client**
-   ```env
-   VITE_API_BASE_URL=https://your-render-app.onrender.com/api
-   ```
-
-4. **Update Firebase & Stripe**
-   - Add deployed domain to Firebase authorized domains
-   - Update Stripe redirect URLs
-
-### Frontend Deployment (Vercel)
-
-1. **Deploy on Vercel**
-   - Go to [Vercel](https://vercel.com)
-   - Import GitHub repository
-   - **Root Directory:** `client`
-   - Add Environment Variables
-   - Deploy
-
-2. **Update Backend**
-   - Add Vercel domain to CORS allowlist
-   - Add to Firebase authorized domains
-
----
-
-## 🐛 Troubleshooting
-
-### CORS Errors
-- Ensure `CLIENT_URL` in server `.env` matches your frontend URL
-- Add domain to Firebase Auth authorized domains
-- Update Stripe webhook domain
-
-### 401 Unauthorized
-- Check Firebase token is being sent in headers
-- Verify token hasn't expired
-- Check MongoDB connection
-- Ensure user exists in database
-
-### Stripe Webhook Not Working
-- Ensure webhook secret is correct in `.env`
-- Check ngrok is running (for local testing)
-- Verify endpoint is receiving POST requests
-- Check Stripe logs in dashboard
-
-### MongoDB Connection Failed
-- Check connection string format
-- Add your IP to Atlas allowlist (0.0.0.0/0 for development)
-- Verify username and password
-- Confirm cluster region is correct
-
-### Firebase Authentication Issues
-- Verify Firebase credentials in `.env`
-- Check if service account key is valid
-- Ensure Firestore is enabled in Firebase project
-- Check authorized domains in Firebase console
-
----
-
-## 📝 Development Checklist
-
-- [x] User authentication (Email + Google)
-- [x] Lesson CRUD operations
-- [x] Like/Comment/Favorite system
-- [x] Search, filter, sort functionality
-- [x] Premium upgrade with Stripe
-- [x] Admin dashboard & moderation
-- [x] Role-based access control
-- [x] Responsive design
-- [x] Error handling
-- [x] Loading states
-- [x] Toast notifications
-
----
-
-## 🤝 Contributing
-
-This is a learning project. Contributions are welcome!
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit changes (`git commit -m 'Add amazing feature'`)
-4. Push to branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
----
-
-## 📄 License
-
-MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-## 📞 Support & Feedback
-
-- 💬 **Issues:** Create a GitHub issue for bugs or feature requests
-- 📧 **Contact:** For other inquiries, please reach out via GitHub
-- 🐛 **Bug Reports:** Include error messages and steps to reproduce
-
----
-
-**Made with ❤️ for knowledge sharing**
-
-Last Updated: July 2, 2026  
-Version: 1.0.0
+**Monitoring.** `/api/health` answers when the API is up. `/api/health/ready` also checks the database.

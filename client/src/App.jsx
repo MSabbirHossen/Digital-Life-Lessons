@@ -1,238 +1,96 @@
-import { lazy, Suspense, useEffect } from "react";
-import {
-  BrowserRouter,
-  Routes,
-  Route,
-  useLocation,
-  Navigate,
-} from "react-router-dom";
+import { lazy } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import { RequireAccess } from "./components/RequireAccess";
+import { ConfirmProvider } from "./components/ui/Confirm";
 import { AuthProvider } from "./context/AuthContext";
-import { PrivateRoute, AdminRoute } from "./components/PrivateRoute";
-import { Navbar } from "./components/Navbar";
-import { Footer } from "./components/Footer";
-import { ErrorBoundary } from "./components/ErrorBoundary";
-import "./styles/index.css";
+import { DashboardLayout } from "./layouts/DashboardLayout";
+import { SiteLayout } from "./layouts/SiteLayout";
+import Home from "./pages/Home";
 
-const Home = lazy(() => import("./pages/Home"));
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const PublicLessons = lazy(() => import("./pages/PublicLessons"));
-const Dashboard = lazy(() => import("./pages/Dashboard"));
-const AddLesson = lazy(() => import("./pages/AddLesson"));
+const LessonDetails = lazy(() => import("./pages/LessonDetailsPage"));
+const AuthorProfile = lazy(() => import("./pages/AuthorProfilePage"));
+const Pricing = lazy(() => import("./pages/PricingPage"));
+const MeetDeveloper = lazy(() => import("./pages/MeetDeveloper"));
+const Privacy = lazy(() => import("./pages/Privacy"));
+const Terms = lazy(() => import("./pages/Terms"));
 const NotFound = lazy(() => import("./pages/NotFound"));
-const LessonDetailsPage = lazy(() => import("./pages/LessonDetailsPage"));
-const MyLessonsPage = lazy(() => import("./pages/MyLessonsPage"));
-const UpdateLessonPage = lazy(() => import("./pages/UpdateLessonPage"));
-const MyFavoritesPage = lazy(() => import("./pages/MyFavoritesPage"));
-const UserProfilePage = lazy(() => import("./pages/UserProfilePage"));
-const PricingPage = lazy(() => import("./pages/PricingPage"));
-const PaymentSuccessPage = lazy(() => import("./pages/PaymentSuccessPage"));
-const PaymentCancelPage = lazy(() => import("./pages/PaymentCancelPage"));
-const AdminDashboardPage = lazy(() => import("./pages/AdminDashboardPage"));
-const ManageUsersPage = lazy(() => import("./pages/ManageUsersPage"));
-const ManageLessonsPage = lazy(() => import("./pages/ManageLessonsPage"));
-const ReportedLessonsPage = lazy(() => import("./pages/ReportedLessonsPage"));
-const AdminProfilePage = lazy(() => import("./pages/AdminProfilePage"));
-const AuthorProfilePage = lazy(() => import("./pages/AuthorProfilePage"));
-const MeetDeveloperPage = lazy(() => import("./pages/MeetDeveloper"));
+const PaymentSuccess = lazy(() => import("./pages/PaymentSuccessPage"));
+const PaymentCancel = lazy(() => import("./pages/PaymentCancelPage"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const LessonEditor = lazy(() => import("./pages/LessonEditor"));
+const MyLessons = lazy(() => import("./pages/MyLessonsPage"));
+const MyFavorites = lazy(() => import("./pages/MyFavoritesPage"));
+const UserProfile = lazy(() => import("./pages/UserProfilePage"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboardPage"));
+const ManageUsers = lazy(() => import("./pages/ManageUsersPage"));
+const ManageLessons = lazy(() => import("./pages/ManageLessonsPage"));
+const ReportedLessons = lazy(() => import("./pages/ReportedLessonsPage"));
 
-const PageLoader = () => (
-  <div className="flex min-h-[60vh] items-center justify-center">
-    <div className="loader"></div>
-  </div>
-);
+const App = () => (
+  <BrowserRouter>
+    <AuthProvider>
+      <ConfirmProvider>
+        <Routes>
+          <Route element={<SiteLayout />}>
+            <Route index element={<Home />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/lessons" element={<PublicLessons />} />
+            <Route path="/lessons/:id" element={<LessonDetails />} />
+            <Route path="/profile/:userId" element={<AuthorProfile />} />
+            <Route path="/pricing" element={<Pricing />} />
+            <Route path="/meet-the-developer" element={<MeetDeveloper />} />
+            <Route path="/privacy" element={<Privacy />} />
+            <Route path="/terms" element={<Terms />} />
 
-const AppShell = () => {
-  const location = useLocation();
-  const hideChrome = location.pathname === "/404";
+            {/* Addresses used by earlier versions of the site */}
+            <Route path="/lesson/:id" element={<LessonDetails />} />
+            <Route
+              path="/public-lessons"
+              element={<Navigate to="/lessons" replace />}
+            />
+            <Route
+              path="/dashboard/admin/profile"
+              element={<Navigate to="/dashboard/profile" replace />}
+            />
 
-  useEffect(() => {
-    const storedTheme = localStorage.getItem("theme");
-    const systemTheme =
-      window.matchMedia &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light";
-    const theme = storedTheme || systemTheme;
-
-    document.documentElement.classList.toggle("dark", theme === "dark");
-  }, []);
-
-  return (
-    <div className="flex flex-col min-h-screen">
-      {!hideChrome && <Navbar />}
-      <main className="flex-grow">
-        <div className="mx-auto w-10/12 px-4 sm:px-6 lg:px-8">
-          <Suspense fallback={<PageLoader />}>
-            <Routes>
-              {/* Public Routes */}
-              <Route path="/" element={<Home />} />
-              <Route path="/login" element={<Login />} />
-              <Route path="/register" element={<Register />} />
-              <Route path="/lessons" element={<PublicLessons />} />
-              <Route path="/public-lessons" element={<PublicLessons />} />
-              <Route
-                path="/meet-the-developer"
-                element={<MeetDeveloperPage />}
-              />
-              <Route
-                path="/lessons/:id"
-                element={
-                  <PrivateRoute>
-                    <LessonDetailsPage />
-                  </PrivateRoute>
-                }
-              />
-              <Route
-                path="/lesson/:id"
-                element={
-                  <PrivateRoute>
-                    <LessonDetailsPage />
-                  </PrivateRoute>
-                }
-              />
-              <Route path="/profile/:userId" element={<AuthorProfilePage />} />
-
-              {/* Private Routes */}
-              <Route
-                path="/dashboard"
-                element={
-                  <PrivateRoute>
-                    <Dashboard />
-                  </PrivateRoute>
-                }
-              />
-              <Route
-                path="/dashboard/add-lesson"
-                element={
-                  <PrivateRoute>
-                    <AddLesson />
-                  </PrivateRoute>
-                }
-              />
-              <Route
-                path="/dashboard/my-lessons"
-                element={
-                  <PrivateRoute>
-                    <MyLessonsPage />
-                  </PrivateRoute>
-                }
-              />
+            <Route element={<RequireAccess />}>
+              <Route path="/payment/success" element={<PaymentSuccess />} />
+              <Route path="/payment/cancel" element={<PaymentCancel />} />
+              <Route path="/dashboard/add-lesson" element={<LessonEditor />} />
               <Route
                 path="/dashboard/update-lesson/:id"
-                element={
-                  <PrivateRoute>
-                    <UpdateLessonPage />
-                  </PrivateRoute>
-                }
+                element={<LessonEditor />}
               />
-              <Route
-                path="/dashboard/my-favorites"
-                element={
-                  <PrivateRoute>
-                    <MyFavoritesPage />
-                  </PrivateRoute>
-                }
-              />
-              <Route
-                path="/dashboard/profile"
-                element={
-                  <PrivateRoute>
-                    <UserProfilePage />
-                  </PrivateRoute>
-                }
-              />
-              <Route
-                path="/pricing"
-                element={
-                  <PrivateRoute>
-                    <PricingPage />
-                  </PrivateRoute>
-                }
-              />
-              <Route
-                path="/payment/success"
-                element={
-                  <PrivateRoute>
-                    <PaymentSuccessPage />
-                  </PrivateRoute>
-                }
-              />
-              <Route
-                path="/payment/cancel"
-                element={
-                  <PrivateRoute>
-                    <PaymentCancelPage />
-                  </PrivateRoute>
-                }
-              />
+              <Route path="/dashboard" element={<DashboardLayout />}>
+                <Route index element={<Dashboard />} />
+                <Route path="my-lessons" element={<MyLessons />} />
+                <Route path="my-favorites" element={<MyFavorites />} />
+                <Route path="profile" element={<UserProfile />} />
+                <Route path="admin" element={<RequireAccess level="staff" />}>
+                  <Route path="reported-lessons" element={<ReportedLessons />} />
+                  <Route path="manage-lessons" element={<ManageLessons />} />
+                  <Route element={<RequireAccess level="admin" />}>
+                    <Route index element={<AdminDashboard />} />
+                    <Route path="manage-users" element={<ManageUsers />} />
+                  </Route>
+                </Route>
+              </Route>
+            </Route>
 
-              {/* Admin Routes */}
-              <Route
-                path="/dashboard/admin"
-                element={
-                  <AdminRoute>
-                    <AdminDashboardPage />
-                  </AdminRoute>
-                }
-              />
-              <Route
-                path="/dashboard/admin/manage-users"
-                element={
-                  <AdminRoute>
-                    <ManageUsersPage />
-                  </AdminRoute>
-                }
-              />
-              <Route
-                path="/dashboard/admin/manage-lessons"
-                element={
-                  <AdminRoute>
-                    <ManageLessonsPage />
-                  </AdminRoute>
-                }
-              />
-              <Route
-                path="/dashboard/admin/reported-lessons"
-                element={
-                  <AdminRoute>
-                    <ReportedLessonsPage />
-                  </AdminRoute>
-                }
-              />
-              <Route
-                path="/dashboard/admin/profile"
-                element={
-                  <AdminRoute>
-                    <AdminProfilePage />
-                  </AdminRoute>
-                }
-              />
-
-              <Route path="/404" element={<NotFound />} />
-              <Route path="*" element={<Navigate to="/404" replace />} />
-            </Routes>
-          </Suspense>
-        </div>
-      </main>
-      {!hideChrome && <Footer />}
-    </div>
-  );
-};
-
-function App() {
-  return (
-    <BrowserRouter>
-      <AuthProvider>
-        <ErrorBoundary>
-          <AppShell />
-        </ErrorBoundary>
-        <ToastContainer position="bottom-right" autoClose={3000} />
-      </AuthProvider>
-    </BrowserRouter>
-  );
-}
+            <Route path="*" element={<NotFound />} />
+          </Route>
+        </Routes>
+        <ToastContainer position="bottom-right" autoClose={4000} />
+      </ConfirmProvider>
+    </AuthProvider>
+  </BrowserRouter>
+);
 
 export default App;

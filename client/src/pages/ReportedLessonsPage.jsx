@@ -1,164 +1,120 @@
-import { useEffect, useState } from "react";
-import api from "../services/api";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
-import Swal from "sweetalert2";
+import { SelectField } from "../components/ui/Field";
+import {
+  EmptyState,
+  ErrorState,
+  PageHeading,
+  PageLoader,
+  Pagination,
+} from "../components/ui/States";
+import { useApi } from "../hooks/useApi";
+import { useDeleteLesson } from "../hooks/useDeleteLesson";
+import { useTitle } from "../hooks/useTitle";
+import { formatDate } from "../lib/format";
+import api, { errorMessage } from "../services/api";
 
 const ReportedLessonsPage = () => {
-  const [reports, setReports] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(1);
-  const [pagination, setPagination] = useState(null);
+  useTitle("Reports");
+  const [filters, setFilters] = useState({ page: 1, status: "Pending" });
+  const { data, error, reload } = useApi("/lessons/admin/reports/all", filters);
+  const deleteLesson = useDeleteLesson(reload);
 
-  useEffect(() => {
-    fetchReports();
-  }, [page]);
-
-  const fetchReports = async () => {
-    setLoading(true);
+  const resolve = async (report) => {
     try {
-      const response = await api.get(
-        `/lessons/admin/reports/all?page=${page}&limit=10`,
-      );
-      setReports(response.data.reports);
-      setPagination(response.data.pagination);
-    } catch (error) {
-      toast.error("Failed to fetch reports");
-    } finally {
-      setLoading(false);
+      await api.post(`/lessons/admin/reports/${report._id}/resolve`);
+      toast.success("Report closed. The lesson stays up.");
+      reload();
+    } catch (failure) {
+      toast.error(errorMessage(failure));
     }
   };
-
-  const handleResolveReport = async (reportId) => {
-    try {
-      await api.post(`/lessons/admin/reports/${reportId}/resolve`);
-      toast.success("Report resolved");
-      fetchReports();
-    } catch (error) {
-      toast.error("Failed to resolve report");
-    }
-  };
-
-  const handleDeleteLesson = async (lessonId) => {
-    const result = await Swal.fire({
-      title: "Delete this lesson?",
-      text: "All reports related to this lesson will be removed.",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonText: "Delete",
-      confirmButtonColor: "#dc2626",
-    });
-
-    if (result.isConfirmed) {
-      try {
-        await api.delete(`/lessons/admin/reports/${lessonId}/delete`);
-        toast.success("Lesson deleted successfully");
-        fetchReports();
-      } catch (error) {
-        toast.error("Failed to delete lesson");
-      }
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="loader"></div>
-      </div>
-    );
-  }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-12 px-4">
-      <div className="max-w-7xl mx-auto">
-        <h1 className="text-4xl font-bold mb-8 text-primary">
-          Reported Lessons
-        </h1>
-
-        {reports.length === 0 ? (
-          <div className="bg-white rounded-lg shadow p-12 text-center">
-            <p className="text-gray-600 text-lg mb-4">No reported lessons</p>
-            <p className="text-gray-500">
-              All lessons are following community guidelines
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-6">
-            {reports.map((report) => (
-              <div key={report._id} className="bg-white rounded-lg shadow p-6">
-                <div className="flex justify-between items-start mb-4">
-                  <div>
-                    <h3 className="text-xl font-bold mb-2">
-                      {report.lessonId?.title}
-                    </h3>
-                    <p className="text-gray-600 mb-3">
-                      {report.lessonId?.description}
-                    </p>
-                  </div>
-                  <span className="px-3 py-1 bg-red-100 text-red-800 rounded-full text-sm font-semibold">
-                    {report.reason}
-                  </span>
-                </div>
-
-                <div className="bg-gray-50 rounded p-4 mb-4">
-                  <p className="text-sm font-semibold mb-2">Report Details:</p>
-                  <p className="text-gray-700">{report.description}</p>
-                  <p className="text-xs text-gray-600 mt-2">
-                    Reported by: {report.reporterUserId?.name} (
-                    {report.reporterUserId?.email})
-                  </p>
-                  <p className="text-xs text-gray-600">
-                    Date: {new Date(report.createdAt).toLocaleDateString()}
-                  </p>
-                </div>
-
-                <div className="flex gap-3">
+    <>
+      <PageHeading
+        title="Reports"
+        action={
+          <SelectField
+            label="Show reports"
+            hideLabel
+            options={[
+              { value: "Pending", label: "Waiting for review" },
+              { value: "Reviewed", label: "Closed" },
+            ]}
+            value={filters.status}
+            onChange={(event) =>
+              setFilters({ page: 1, status: event.target.value })
+            }
+          />
+        }
+      />
+      {error ? (
+        <ErrorState error={error} onRetry={reload} />
+      ) : !data ? (
+        <PageLoader />
+      ) : data.reports.length === 0 ? (
+        <EmptyState
+          title={
+            filters.status === "Pending"
+              ? "No reports to review"
+              : "No closed reports"
+          }
+        />
+      ) : (
+        <ul className="space-y-3">
+          {data.reports.map((report) => (
+            <li key={report._id} className="panel">
+              <p className="font-semibold text-danger">{report.reason}</p>
+              {report.lessonId ? (
+                <Link
+                  to={`/lessons/${report.lessonId._id}`}
+                  className="mt-1 inline-block break-words font-serif text-xl font-semibold hover:underline"
+                >
+                  {report.lessonId.title}
+                </Link>
+              ) : (
+                <p className="mt-1 text-muted">This lesson was deleted.</p>
+              )}
+              {report.description && (
+                <p className="mt-3 whitespace-pre-wrap break-words">
+                  {report.description}
+                </p>
+              )}
+              <p className="mt-3 text-sm text-muted">
+                Reported by {report.reporterUserId?.name || "a former member"},{" "}
+                {formatDate(report.createdAt)}
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {report.status === "Pending" && (
                   <button
-                    onClick={() => handleResolveReport(report._id)}
-                    className="px-4 py-2 bg-green-100 text-green-600 rounded hover:bg-green-200 font-semibold"
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => resolve(report)}
                   >
-                    Mark as Resolved
+                    Keep lesson, close report
                   </button>
+                )}
+                {report.lessonId && (
                   <button
-                    onClick={() => handleDeleteLesson(report.lessonId?._id)}
-                    className="px-4 py-2 bg-red-100 text-red-600 rounded hover:bg-red-200 font-semibold"
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    onClick={() => deleteLesson(report.lessonId)}
                   >
-                    Delete Lesson
+                    Delete lesson
                   </button>
-                </div>
+                )}
               </div>
-            ))}
-          </div>
-        )}
-
-        {/* Pagination */}
-        {pagination && pagination.pages > 1 && (
-          <div className="flex justify-between items-center mt-8 p-4 bg-white rounded-lg">
-            <p className="text-gray-600">
-              Showing {reports.length} of {pagination.total} reports
-            </p>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setPage(Math.max(1, page - 1))}
-                disabled={page === 1}
-                className="px-4 py-2 bg-gray-100 rounded hover:bg-gray-200 disabled:opacity-50"
-              >
-                Previous
-              </button>
-              <span className="px-4 py-2">
-                Page {page} of {pagination.pages}
-              </span>
-              <button
-                onClick={() => setPage(Math.min(pagination.pages, page + 1))}
-                disabled={page === pagination.pages}
-                className="px-4 py-2 bg-gray-100 rounded hover:bg-gray-200 disabled:opacity-50"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Pagination
+        pagination={data?.pagination}
+        onChange={(page) => setFilters({ ...filters, page })}
+      />
+    </>
   );
 };
 

@@ -1,288 +1,183 @@
-import { useEffect, useState } from "react";
-import api from "../services/api";
+import { useState } from "react";
 import { toast } from "react-toastify";
-import Swal from "sweetalert2";
+import { Avatar } from "../components/ui/Avatar";
+import { useConfirm } from "../components/ui/Confirm";
+import { Field, SelectField } from "../components/ui/Field";
+import {
+  EmptyState,
+  ErrorState,
+  PageHeading,
+  PageLoader,
+  Pagination,
+} from "../components/ui/States";
+import { useAuth } from "../context/AuthContext";
+import { useApi } from "../hooks/useApi";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import { useTitle } from "../hooks/useTitle";
+import { formatDate, plural } from "../lib/format";
+import api, { errorMessage } from "../services/api";
+
+const ROLES = [
+  { value: "user", label: "Member" },
+  { value: "moderator", label: "Moderator" },
+  { value: "admin", label: "Admin" },
+];
+
+const ROLE_EFFECT = {
+  user: "They will lose access to moderation and admin tools.",
+  moderator: "They will be able to review reports, and feature or delete lessons.",
+  admin: "They will be able to manage every member and lesson, including yours.",
+};
 
 const ManageUsersPage = () => {
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  useTitle("Members");
+  const { user: me } = useAuth();
+  const confirm = useConfirm();
   const [page, setPage] = useState(1);
-  const [pagination, setPagination] = useState(null);
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchText, setSearchText] = useState("");
+  const search = useDebouncedValue(searchText.trim());
+  const { data, error, reload, setData } = useApi("/auth/admin/users", {
+    page,
+    search,
+  });
 
-  useEffect(() => {
-    fetchUsers();
-  }, [page]);
-
-  const fetchUsers = async () => {
-    setLoading(true);
+  const change = async (path, body, message) => {
     try {
-      const response = await api.get(`/auth/admin/users?page=${page}&limit=10`);
-      setUsers(response.data.users);
-      setPagination(response.data.pagination);
-    } catch (error) {
-      toast.error("Failed to fetch users");
-    } finally {
-      setLoading(false);
+      const response = await api.post(`/auth/admin/${path}`, body);
+      setData((current) => ({
+        ...current,
+        users: current.users.map((user) =>
+          user._id === body.userId ? response.data.user : user,
+        ),
+      }));
+      toast.success(message);
+    } catch (failure) {
+      toast.error(errorMessage(failure));
     }
   };
 
-  const handlePromoteAdmin = async (userId) => {
-    const result = await Swal.fire({
-      title: "Promote this user?",
-      text: "They will receive admin access to moderation tools.",
-      icon: "question",
-      showCancelButton: true,
-      confirmButtonText: "Promote",
+  const changeRole = async (user, role) => {
+    const { label } = ROLES.find((item) => item.value === role);
+    const ok = await confirm({
+      title: `Make ${user.name} a ${label.toLowerCase()}?`,
+      body: ROLE_EFFECT[role],
+      action: "Change role",
     });
-
-    if (result.isConfirmed) {
-      try {
-        const response = await api.post("/auth/admin/promote", { userId });
-        const updatedUser = response.data.user;
-        setUsers((current) =>
-          current.map((item) =>
-            item._id === updatedUser._id ? updatedUser : item,
-          ),
-        );
-        toast.success("User promoted to admin");
-      } catch (error) {
-        toast.error("Failed to promote user");
-      }
+    if (ok) {
+      change("assign-role", { userId: user._id, role }, "Role changed.");
     }
   };
 
-  const handleAssignRole = async (userId, role) => {
-    try {
-      const response = await api.post("/auth/admin/assign-role", {
-        userId,
-        role,
-      });
-      const updatedUser = response.data.user;
-      setUsers((current) =>
-        current.map((item) =>
-          item._id === updatedUser._id ? updatedUser : item,
-        ),
-      );
-      toast.success("Role updated");
-    } catch (err) {
-      toast.error("Failed to update role");
-    }
-  };
-
-  const handleTogglePremium = async (userId, isPremium) => {
-    try {
-      const response = await api.post("/auth/admin/toggle-premium", {
-        userId,
-        isPremium,
-      });
-      const updatedUser = response.data.user;
-      setUsers((current) =>
-        current.map((item) =>
-          item._id === updatedUser._id ? updatedUser : item,
-        ),
-      );
-      toast.success("User premium status updated");
-    } catch (err) {
-      toast.error("Failed to update premium status");
-    }
-  };
-
-  const handleSetBadge = async (userId, specialBadge) => {
-    try {
-      const response = await api.post("/auth/admin/set-badge", {
-        userId,
-        specialBadge,
-      });
-      const updatedUser = response.data.user;
-      setUsers((current) =>
-        current.map((item) =>
-          item._id === updatedUser._id ? updatedUser : item,
-        ),
-      );
-      toast.success("User badge updated");
-    } catch (err) {
-      toast.error("Failed to update badge");
-    }
-  };
-
-  const handleDeleteUser = async (userId) => {
-    const result = await Swal.fire({
-      title: "Delete this user?",
-      text: "Their lessons, comments, favorites, and reports will be removed.",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonText: "Delete",
-      confirmButtonColor: "#dc2626",
+  const remove = async (user) => {
+    const ok = await confirm({
+      title: `Delete ${user.name}?`,
+      body: "Their sign-in, lessons, comments and saves will be gone for good.",
+      action: "Delete member",
     });
-
-    if (result.isConfirmed) {
-      try {
-        await api.post("/auth/admin/delete-user", { userId });
-        setUsers((current) => current.filter((item) => item._id !== userId));
-        toast.success("User deleted successfully");
-      } catch (error) {
-        toast.error("Failed to delete user");
-      }
+    if (!ok) return;
+    try {
+      await api.post("/auth/admin/delete-user", { userId: user._id });
+      toast.success("Member deleted.");
+      reload();
+    } catch (failure) {
+      toast.error(errorMessage(failure));
     }
   };
-
-  const filteredUsers = users.filter(
-    (user) =>
-      user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      user.email.toLowerCase().includes(searchTerm.toLowerCase()),
-  );
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="loader"></div>
-      </div>
-    );
-  }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-12 px-4">
-      <div className="max-w-7xl mx-auto">
-        <h1 className="text-4xl font-bold mb-8 text-primary">Manage Users</h1>
-
-        {/* Search */}
-        <div className="mb-6">
-          <input
-            type="text"
-            placeholder="Search by name or email..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary"
-          />
-        </div>
-
-        {/* Users Table */}
-        <div className="bg-white rounded-lg shadow overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-gray-100 border-b">
-                <tr>
-                  <th className="text-left p-4">Name</th>
-                  <th className="text-left p-4">Email</th>
-                  <th className="text-left p-4">Role</th>
-                  <th className="text-left p-4">Status</th>
-                  <th className="text-left p-4">Lessons Created</th>
-                  <th className="text-left p-4">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredUsers.map((user) => (
-                  <tr key={user._id} className="border-b hover:bg-gray-50">
-                    <td className="p-4">
-                      <div className="flex items-center gap-3">
-                        {user.photoURL && (
-                          <img
-                            src={user.photoURL}
-                            alt={user.name}
-                            className="w-8 h-8 rounded-full"
-                          />
-                        )}
-                        <span className="font-semibold">{user.name}</span>
-                      </div>
-                    </td>
-                    <td className="p-4">{user.email}</td>
-                    <td className="p-4">
-                      <span
-                        className={`px-3 py-1 rounded-full text-sm font-semibold ${
-                          user.role === "admin"
-                            ? "bg-purple-100 text-purple-800"
-                            : "bg-gray-100 text-gray-800"
-                        }`}
-                      >
-                        {user.role === "admin" ? "Admin" : "User"}
-                      </span>
-                    </td>
-                    <td className="p-4">
-                      <span
-                        className={`px-3 py-1 rounded-full text-sm font-semibold ${
-                          user.isPremium
-                            ? "bg-yellow-100 text-yellow-800"
-                            : "bg-gray-100 text-gray-800"
-                        }`}
-                      >
-                        {user.isPremium ? "Premium" : "Free"}
-                      </span>
-                    </td>
-                    <td className="p-4">{user.lessonsCreated}</td>
-                    <td className="p-4">
-                      <div className="flex gap-2 items-center">
-                        <select
-                          value={user.role}
-                          onChange={(e) =>
-                            handleAssignRole(user._id, e.target.value)
-                          }
-                          className="px-2 py-1 border rounded"
-                        >
-                          <option value="user">User</option>
-                          <option value="moderator">Moderator</option>
-                          <option value="admin">Admin</option>
-                        </select>
-                        <button
-                          onClick={() =>
-                            handleTogglePremium(user._id, !user.isPremium)
-                          }
-                          className="px-3 py-1 bg-yellow-100 text-yellow-800 rounded hover:bg-yellow-200 text-sm"
-                        >
-                          {user.isPremium ? "Revoke Premium" : "Make Premium"}
-                        </button>
-                        <button
-                          onClick={() =>
-                            handleSetBadge(user._id, !user.specialBadge)
-                          }
-                          className="px-3 py-1 bg-green-100 text-green-800 rounded hover:bg-green-200 text-sm"
-                        >
-                          {user.specialBadge ? "Remove Badge" : "Give Badge"}
-                        </button>
-                        <button
-                          onClick={() => handleDeleteUser(user._id)}
-                          className="px-3 py-1 bg-red-100 text-red-600 rounded hover:bg-red-200 text-sm"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Pagination */}
-          {pagination && pagination.pages > 1 && (
-            <div className="flex justify-between items-center p-4 border-t">
-              <p className="text-gray-600">
-                Showing {filteredUsers.length} of {pagination.total} users
-              </p>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setPage(Math.max(1, page - 1))}
-                  disabled={page === 1}
-                  className="px-4 py-2 bg-gray-100 rounded hover:bg-gray-200 disabled:opacity-50"
-                >
-                  Previous
-                </button>
-                <span className="px-4 py-2">
-                  Page {page} of {pagination.pages}
-                </span>
-                <button
-                  onClick={() => setPage(Math.min(pagination.pages, page + 1))}
-                  disabled={page === pagination.pages}
-                  className="px-4 py-2 bg-gray-100 rounded hover:bg-gray-200 disabled:opacity-50"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+    <>
+      <PageHeading title="Members" />
+      <Field
+        label="Search by name or email"
+        type="search"
+        className="mb-6 max-w-md"
+        value={searchText}
+        onChange={(event) => {
+          setSearchText(event.target.value);
+          setPage(1);
+        }}
+      />
+      {error ? (
+        <ErrorState error={error} onRetry={reload} />
+      ) : !data ? (
+        <PageLoader />
+      ) : data.users.length === 0 ? (
+        <EmptyState title="Nobody matches that search" />
+      ) : (
+        <ul className="space-y-3">
+          {data.users.map((user) => {
+            const isMe = user._id === me._id;
+            return (
+              <li
+                key={user._id}
+                className="flex flex-col gap-4 rounded-xl bg-surface p-4 sm:p-5 xl:flex-row xl:items-center xl:justify-between"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <Avatar name={user.name} photoURL={user.photoURL} size="md" />
+                  <div className="min-w-0">
+                    <p className="break-words font-semibold">
+                      {user.name}
+                      {isMe && " (you)"}
+                    </p>
+                    <p className="break-all text-sm text-muted">{user.email}</p>
+                    <p className="flex flex-wrap gap-x-4 text-sm text-muted">
+                      <span>Joined {formatDate(user.createdAt)}</span>
+                      <span>{plural(user.lessonsCreated, "lesson")}</span>
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <SelectField
+                    label={`Role of ${user.name}`}
+                    hideLabel
+                    options={ROLES}
+                    value={user.role}
+                    disabled={isMe}
+                    onChange={(event) => changeRole(user, event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() =>
+                      change(
+                        "toggle-premium",
+                        { userId: user._id, isPremium: !user.isPremium },
+                        user.isPremium ? "Premium removed." : "Premium given.",
+                      )
+                    }
+                  >
+                    {user.isPremium ? "Remove Premium" : "Give Premium"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() =>
+                      change(
+                        "set-badge",
+                        { userId: user._id, specialBadge: !user.specialBadge },
+                        user.specialBadge ? "Badge removed." : "Badge given.",
+                      )
+                    }
+                  >
+                    {user.specialBadge ? "Remove badge" : "Give badge"}
+                  </button>
+                  {!isMe && (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() => remove(user)}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <Pagination pagination={data?.pagination} onChange={setPage} />
+    </>
   );
 };
 

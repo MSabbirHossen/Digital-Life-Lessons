@@ -1,92 +1,107 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { useTitle } from "../hooks/useTitle";
+import { Page } from "../layouts/SiteLayout";
 import api from "../services/api";
-import { toast } from "react-toastify";
+
+const ATTEMPTS = 5;
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const PaymentSuccessPage = () => {
-  const { setIsPremium, setUser } = useAuth();
-  const [loading, setLoading] = useState(true);
-  const [activated, setActivated] = useState(false);
+  useTitle("Payment");
+  const { isPremium, refreshUser } = useAuth();
+  const [params] = useSearchParams();
+  const sessionId = params.get("session_id");
+  const [gaveUp, setGaveUp] = useState(false);
 
   useEffect(() => {
-    pollPremiumStatus();
-  }, []);
+    if (isPremium || !sessionId) return undefined;
+    let active = true;
 
-  const pollPremiumStatus = async () => {
-    let attempts = 0;
-    const maxAttempts = 8;
-
-    while (attempts < maxAttempts) {
-      try {
-        const response = await api.get("/stripe/payment-status");
-        if (response.data.isPremium) {
-          const profile = await api.get("/auth/me");
-          setIsPremium(true);
-          setUser(profile.data.user);
-          localStorage.setItem("user", JSON.stringify(profile.data.user));
-          setActivated(true);
-          toast.success("Premium activated successfully");
-          setLoading(false);
-          return;
+    const confirm = async () => {
+      for (let attempt = 0; active && attempt < ATTEMPTS; attempt += 1) {
+        try {
+          const { data } = await api.post("/stripe/verify-payment", {
+            sessionId,
+          });
+          if (data.isPremium) {
+            if (active) await refreshUser();
+            return;
+          }
+        } catch (error) {
+          console.error("Payment check failed:", error);
         }
-      } catch (error) {
-        console.error("Payment status polling failed:", error);
+        await wait(2000);
       }
+      if (active) setGaveUp(true);
+    };
+    confirm();
 
-      attempts += 1;
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-    }
+    return () => {
+      active = false;
+    };
+    // refreshUser changes identity with every account update.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPremium, sessionId]);
 
-    setLoading(false);
-    toast.info("Payment received. Premium activation may take a moment.");
-  };
+  if (isPremium) {
+    return (
+      <Page>
+        <h1 className="text-4xl font-bold tracking-tight">You have Premium</h1>
+        <p className="mt-3 max-w-prose text-lg text-muted">
+          Every premium lesson is open to you now, and you can publish your own.
+        </p>
+        <div className="mt-7 flex flex-wrap gap-3">
+          <Link to="/lessons" className="btn btn-primary">
+            Browse lessons
+          </Link>
+          <Link to="/dashboard/add-lesson" className="btn btn-secondary">
+            Write a lesson
+          </Link>
+        </div>
+      </Page>
+    );
+  }
+
+  if (gaveUp || !sessionId) {
+    return (
+      <Page>
+        <h1 className="text-4xl font-bold tracking-tight">
+          We could not confirm the payment yet
+        </h1>
+        <p className="mt-3 max-w-prose text-lg text-muted">
+          If your card was charged, Premium will switch on by itself once Stripe
+          confirms it. You do not need to pay again. If it has not appeared in an
+          hour, contact us with your receipt.
+        </p>
+        <div className="mt-7 flex flex-wrap gap-3">
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => window.location.reload()}
+          >
+            Check again
+          </button>
+          <Link to="/meet-the-developer" className="btn btn-secondary">
+            Contact us
+          </Link>
+        </div>
+      </Page>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-green-50 to-emerald-50 px-4 py-12">
-      <div className="mx-auto max-w-2xl">
-        <div className="rounded-lg bg-white p-8 text-center shadow-lg sm:p-12">
-          <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-green-100 text-3xl text-green-700">
-            OK
-          </div>
-          <h1 className="mb-4 text-4xl font-bold text-green-700">
-            Payment Successful
-          </h1>
-          <p className="mb-8 text-lg text-gray-600">
-            {loading
-              ? "Stripe is confirming your payment. Premium will activate automatically through the secure webhook."
-              : activated
-                ? "Your Premium membership is active."
-                : "Your payment was received, but the webhook has not finished activation yet. Refresh this page in a moment or check your dashboard."}
-          </p>
-
-          {activated && (
-            <div className="mb-8 rounded-lg border border-green-200 bg-green-50 p-6 text-left">
-              <h3 className="mb-4 text-lg font-bold text-green-800">
-                Premium benefits unlocked
-              </h3>
-              <ul className="space-y-2 text-gray-700">
-                <li>Access all premium lessons</li>
-                <li>Create premium lessons</li>
-                <li>Premium badge on your profile</li>
-                <li>Lifetime access with one-time payment</li>
-              </ul>
-            </div>
-          )}
-
-          {loading && <div className="loader mx-auto mb-8"></div>}
-
-          <div className="flex flex-col gap-4 sm:flex-row sm:justify-center">
-            <Link to="/dashboard" className="btn-primary">
-              Go to Dashboard
-            </Link>
-            <Link to="/dashboard/add-lesson" className="btn-secondary">
-              Create Lesson
-            </Link>
-          </div>
-        </div>
+    <Page>
+      <div role="status">
+        <h1 className="text-4xl font-bold tracking-tight">
+          Confirming your payment
+        </h1>
+        <p className="mt-3 text-lg text-muted">
+          This takes a few seconds. Keep this page open.
+        </p>
       </div>
-    </div>
+    </Page>
   );
 };
 

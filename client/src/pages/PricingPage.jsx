@@ -1,254 +1,154 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import { FaCheck, FaMinus } from "react-icons/fa6";
+import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
+import { useAuth } from "../context/AuthContext";
+import { useTitle } from "../hooks/useTitle";
+import { Page } from "../layouts/SiteLayout";
+import { PREMIUM_PRICE } from "../lib/lessons";
+import { loginPath } from "../lib/redirect";
+import api, { errorMessage } from "../services/api";
 
-const PricingPage = () => {
-  const navigate = useNavigate();
+const FEATURES = [
+  ["Read, like, save and comment on free lessons", true],
+  ["Publish public and private lessons", true],
+  ["Read every premium lesson", false],
+  ["Publish lessons for Premium members", false],
+  ["Premium badge on your public page", false],
+];
+
+const QUESTIONS = [
+  [
+    "Will I be charged again?",
+    "No. It is a single payment, not a subscription.",
+  ],
+  [
+    "How do I pay?",
+    "With a credit or debit card on Stripe’s secure page. We never see your card number.",
+  ],
+  [
+    "When does it start?",
+    "As soon as the payment goes through, usually within a few seconds.",
+  ],
+];
+
+const Mark = ({ included }) =>
+  included ? (
+    <>
+      <FaCheck aria-hidden="true" className="mx-auto text-action" />
+      <span className="sr-only">Included</span>
+    </>
+  ) : (
+    <>
+      <FaMinus aria-hidden="true" className="mx-auto text-muted" />
+      <span className="sr-only">Not included</span>
+    </>
+  );
+
+const UpgradeButton = () => {
   const { user, isPremium } = useAuth();
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const handleUpgrade = async () => {
-    if (!user) {
-      navigate("/login");
-      return;
-    }
+  if (isPremium) return <p className="font-semibold">You have Premium.</p>;
+  if (!user) {
+    return (
+      <Link to={loginPath("/pricing")} className="btn btn-pen">
+        Sign in to get Premium
+      </Link>
+    );
+  }
 
-    if (isPremium) {
-      toast.info("You are already a premium member!");
-      return;
-    }
-
-    setLoading(true);
+  const upgrade = async () => {
+    setBusy(true);
     try {
-      const response = await api.post("/stripe/create-checkout-session");
-      if (response.data.url) {
-        window.location.href = response.data.url;
-      }
+      const { data } = await api.post("/stripe/create-checkout-session");
+      window.location.assign(data.url);
     } catch (error) {
-      toast.error(
-        error.response?.data?.message || "Failed to initiate checkout",
-      );
-    } finally {
-      setLoading(false);
+      toast.error(errorMessage(error));
+      setBusy(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary/5 to-secondary/5 py-12 px-4">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="text-center mb-12">
-          <h1 className="text-5xl font-bold mb-4 text-primary">
-            Unlock Premium
+    <button
+      type="button"
+      onClick={upgrade}
+      disabled={busy}
+      className="btn btn-pen"
+    >
+      {busy ? "Opening Stripe" : "Get Premium"}
+    </button>
+  );
+};
+
+const PricingPage = () => {
+  useTitle("Premium");
+  return (
+    <Page>
+      <section className="on-tone grid gap-8 rounded-xl bg-tone-inspiring p-6 text-pen sm:p-10 md:grid-cols-[1fr_auto] md:items-end">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">
+            Pay once, read everything
           </h1>
-          <p className="text-xl text-gray-600 max-w-2xl mx-auto">
-            Access exclusive premium lessons and create unlimited premium
-            content
+          <p className="mt-4 max-w-lg text-lg">
+            Premium opens the lessons their authors keep for members, and lets
+            you publish members-only lessons of your own.
           </p>
         </div>
-
-        {/* Pricing Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-5xl mx-auto mb-12">
-          {/* Free Plan */}
-          <div className="bg-white rounded-lg shadow p-8">
-            <h2 className="text-2xl font-bold mb-2">Free Plan</h2>
-            <p className="text-gray-600 mb-6">Perfect for getting started</p>
-            <div className="mb-6">
-              <p className="text-4xl font-bold mb-2">$0</p>
-              <p className="text-gray-600">Forever free</p>
-            </div>
-            <button
-              disabled
-              className="w-full py-3 bg-gray-200 text-gray-600 rounded-lg cursor-not-allowed"
-            >
-              Your Current Plan
-            </button>
-            <div className="mt-8 space-y-3">
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">✓</span>
-                <span>Browse all public lessons</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">✓</span>
-                <span>Create free lessons</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">✓</span>
-                <span>Save favorite lessons</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">✓</span>
-                <span>Comment and interact</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">✗</span>
-                <span className="text-gray-500">Access premium lessons</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">✗</span>
-                <span className="text-gray-500">Create premium lessons</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Premium Plan */}
-          <div className="bg-gradient-to-br from-primary/10 to-secondary/10 border-2 border-primary rounded-lg shadow-lg p-8 relative">
-            <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-primary text-white px-4 py-1 rounded-full text-sm font-semibold">
-              MOST POPULAR
-            </div>
-            <h2 className="text-2xl font-bold mb-2">Premium Plan</h2>
-            <p className="text-gray-600 mb-6">
-              For creators and passionate learners
-            </p>
-            <div className="mb-6">
-              <p className="text-4xl font-bold mb-2">৳1,500</p>
-              <p className="text-gray-600">One-time payment, lifetime access</p>
-            </div>
-            <button
-              onClick={handleUpgrade}
-              disabled={loading || isPremium}
-              className={`w-full py-3 rounded-lg font-semibold text-white transition ${
-                isPremium
-                  ? "bg-gray-400 cursor-not-allowed"
-                  : "bg-primary hover:bg-primary/90 disabled:opacity-50"
-              }`}
-            >
-              {loading
-                ? "Processing..."
-                : isPremium
-                  ? "Already Premium"
-                  : "Upgrade Now"}
-            </button>
-            <div className="mt-8 space-y-3">
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">✓</span>
-                <span>All free features</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">✓</span>
-                <span>Access all premium lessons</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">✓</span>
-                <span>Create unlimited premium lessons</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">✓</span>
-                <span>Premium badge on profile</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">✓</span>
-                <span>Priority support</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">✓</span>
-                <span>Lifetime updates</span>
-              </div>
-            </div>
-          </div>
+        <div>
+          <p className="text-4xl font-bold">{PREMIUM_PRICE}</p>
+          <p className="mb-4">one time</p>
+          <UpgradeButton />
         </div>
+      </section>
 
-        {/* Features Comparison */}
-        <div className="bg-white rounded-lg shadow overflow-hidden">
-          <div className="p-8">
-            <h3 className="text-2xl font-bold mb-6">Feature Comparison</h3>
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b-2">
-                    <th className="text-left py-3 px-4 font-semibold">
-                      Feature
-                    </th>
-                    <th className="text-center py-3 px-4 font-semibold">
-                      Free
-                    </th>
-                    <th className="text-center py-3 px-4 font-semibold">
-                      Premium
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr className="border-b">
-                    <td className="py-3 px-4">Browse lessons</td>
-                    <td className="text-center py-3 px-4">✓</td>
-                    <td className="text-center py-3 px-4">✓</td>
-                  </tr>
-                  <tr className="border-b">
-                    <td className="py-3 px-4">Create free lessons</td>
-                    <td className="text-center py-3 px-4">✓</td>
-                    <td className="text-center py-3 px-4">✓</td>
-                  </tr>
-                  <tr className="border-b">
-                    <td className="py-3 px-4">Access premium lessons</td>
-                    <td className="text-center py-3 px-4">✗</td>
-                    <td className="text-center py-3 px-4">✓</td>
-                  </tr>
-                  <tr className="border-b">
-                    <td className="py-3 px-4">Create premium lessons</td>
-                    <td className="text-center py-3 px-4">✗</td>
-                    <td className="text-center py-3 px-4">✓</td>
-                  </tr>
-                  <tr className="border-b">
-                    <td className="py-3 px-4">Premium badge</td>
-                    <td className="text-center py-3 px-4">✗</td>
-                    <td className="text-center py-3 px-4">✓</td>
-                  </tr>
-                  <tr>
-                    <td className="py-3 px-4">Priority support</td>
-                    <td className="text-center py-3 px-4">✗</td>
-                    <td className="text-center py-3 px-4">✓</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        {/* FAQ */}
-        <div className="mt-12 max-w-4xl mx-auto">
-          <h3 className="text-2xl font-bold mb-6 text-center">
-            Frequently Asked Questions
-          </h3>
-          <div className="space-y-4">
-            <div className="bg-white rounded-lg shadow p-6">
-              <h4 className="font-bold mb-2">
-                Is the premium upgrade a one-time payment?
-              </h4>
-              <p className="text-gray-600">
-                Yes! Premium membership is a one-time payment of ৳1,500 that
-                gives you lifetime access.
-              </p>
-            </div>
-            <div className="bg-white rounded-lg shadow p-6">
-              <h4 className="font-bold mb-2">Can I cancel my subscription?</h4>
-              <p className="text-gray-600">
-                Since it's a one-time payment, there's no subscription to
-                cancel. Your premium status remains active forever.
-              </p>
-            </div>
-            <div className="bg-white rounded-lg shadow p-6">
-              <h4 className="font-bold mb-2">
-                What payment methods do you accept?
-              </h4>
-              <p className="text-gray-600">
-                We accept all major credit and debit cards through our secure
-                Stripe payment gateway.
-              </p>
-            </div>
-            <div className="bg-white rounded-lg shadow p-6">
-              <h4 className="font-bold mb-2">
-                Can I upgrade later if I start with free?
-              </h4>
-              <p className="text-gray-600">
-                Absolutely! You can upgrade from free to premium at any time.
-              </p>
-            </div>
-          </div>
-        </div>
+      <div className="mt-12 grid gap-12 lg:grid-cols-[1.3fr_1fr]">
+        <section>
+          <h2 className="mb-4 text-2xl font-bold">What you get</h2>
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b-2 border-ink">
+                <th scope="col" className="py-3 pr-3 font-semibold">
+                  Feature
+                </th>
+                <th scope="col" className="w-16 py-3 text-center font-semibold sm:w-24">
+                  Free
+                </th>
+                <th scope="col" className="w-20 py-3 text-center font-semibold sm:w-24">
+                  Premium
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {FEATURES.map(([feature, isFree]) => (
+                <tr key={feature} className="border-b border-line">
+                  <th scope="row" className="py-4 pr-3 font-normal">
+                    {feature}
+                  </th>
+                  <td className="text-center">
+                    <Mark included={isFree} />
+                  </td>
+                  <td className="text-center">
+                    <Mark included />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+        <section>
+          <h2 className="mb-4 text-2xl font-bold">Questions</h2>
+          <dl className="space-y-6">
+            {QUESTIONS.map(([question, answer]) => (
+              <div key={question}>
+                <dt className="font-semibold">{question}</dt>
+                <dd className="mt-1 text-muted">{answer}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
       </div>
-    </div>
+    </Page>
   );
 };
 

@@ -1,318 +1,238 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { LessonGrid, LessonGridSkeleton } from "../components/LessonGrid";
+import { Avatar } from "../components/ui/Avatar";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
-import { LessonCard } from "../components/LessonCard";
+import { useApi } from "../hooks/useApi";
+import { useTitle } from "../hooks/useTitle";
+import { plural } from "../lib/format";
+import { EMOTIONAL_TONES, toneClass } from "../lib/lessons";
 
-const slides = [
-  {
-    title: "Digital Life Lessons",
-    copy: "Preserve the moments that taught you something worth keeping.",
-    action: "Explore Lessons",
-    to: "/lessons",
-  },
-  {
-    title: "Share hard-won wisdom",
-    copy: "Turn experiences into useful reflections for your future self and the community.",
-    action: "Add a Lesson",
-    to: "/dashboard/add-lesson",
-  },
-  {
-    title: "Go deeper with Premium",
-    copy: "Unlock premium reflections and publish advanced lessons with lifetime access.",
-    action: "View Pricing",
-    to: "/pricing",
-  },
-];
-
-const Home = () => {
+/** A real lesson in the chosen tone. The whole section takes its colour. */
+const ToneHero = () => {
   const { user } = useAuth();
-  const [featuredLessons, setFeaturedLessons] = useState([]);
-  const [mostSavedLessons, setMostSavedLessons] = useState([]);
-  const [topContributors, setTopContributors] = useState([]);
-  const [featuredLoading, setFeaturedLoading] = useState(true);
-  const [mostSavedLoading, setMostSavedLoading] = useState(true);
-  const [contributorsLoading, setContributorsLoading] = useState(true);
-  const [activeSlide, setActiveSlide] = useState(0);
-
-  useEffect(() => {
-    fetchFeaturedLessons();
-    fetchMostSaved();
-    fetchTopContributors();
-  }, []);
-
-  useEffect(() => {
-    const timer = setInterval(
-      () => setActiveSlide((index) => (index + 1) % slides.length),
-      6000,
-    );
-    return () => clearInterval(timer);
-  }, []);
-
-  const fetchFeaturedLessons = async () => {
-    try {
-      const response = await api.get("/lessons/featured", {
-        params: { limit: 6 },
-      });
-      setFeaturedLessons(response.data.lessons || []);
-    } catch (error) {
-      console.error("Error fetching featured lessons:", error);
-    } finally {
-      setFeaturedLoading(false);
-    }
-  };
-
-  const fetchMostSaved = async () => {
-    setMostSavedLoading(true);
-    try {
-      const res = await api.get("/lessons/top-saved");
-      setMostSavedLessons(res.data.lessons || []);
-    } catch (err) {
-      console.error("Error fetching most saved lessons:", err);
-      setMostSavedLessons([]);
-    } finally {
-      setMostSavedLoading(false);
-    }
-  };
-
-  const fetchTopContributors = async () => {
-    setContributorsLoading(true);
-    try {
-      const res = await api.get("/lessons/top-contributors-week");
-      setTopContributors(res.data.contributors || []);
-    } catch (error) {
-      console.error("Error fetching top contributors:", error);
-      setTopContributors([]);
-    } finally {
-      setContributorsLoading(false);
-    }
-  };
-
-  const handleFavoriteClick = async () => {
-    fetchMostSaved();
-  };
-
-  const slide = slides[activeSlide];
-  const slideTarget =
-    !user && slide.to.startsWith("/dashboard") ? "/login" : slide.to;
+  // Seven tones, seven days: each day of the week opens on its own.
+  const [tone, setTone] = useState(
+    () => EMOTIONAL_TONES[new Date().getDay() % EMOTIONAL_TONES.length],
+  );
+  const { data, loading, error } = useApi("/lessons/public", {
+    tone,
+    accessLevel: "Free",
+    sort: "mostSaved",
+    limit: 1,
+  });
+  const lesson = data?.lessons[0];
 
   return (
-    <div>
-      <section className="bg-gradient-to-br from-indigo-50 via-white to-emerald-50 px-4 py-16 sm:py-20 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 lg:grid-cols-[1.2fr_0.8fr]">
-          <div>
-            <p className="mb-3 text-sm font-semibold uppercase tracking-wide text-secondary">
-              Reflect. Share. Grow.
-            </p>
-            <h1 className="mb-5 max-w-3xl text-4xl font-bold text-primary sm:text-5xl lg:text-6xl">
-              {slide.title}
-            </h1>
-            <p className="mb-8 max-w-2xl text-lg leading-8 text-gray-700 dark:text-slate-300">
-              {slide.copy}
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <Link to={slideTarget} className="btn-primary">
-                {slide.action}
-              </Link>
-              <Link
-                to={user ? "/dashboard" : "/register"}
-                className="btn-ghost"
-              >
-                {user ? "Open Dashboard" : "Create Free Account"}
-              </Link>
-            </div>
-            <div className="mt-8 flex gap-2">
-              {slides.map((item, index) => (
-                <button
-                  key={item.title}
-                  type="button"
-                  onClick={() => setActiveSlide(index)}
-                  className={`h-2.5 rounded-full transition-all ${
-                    activeSlide === index
-                      ? "w-10 bg-primary"
-                      : "w-2.5 bg-gray-300 dark:bg-slate-600"
-                  }`}
-                  aria-label={`Show slide ${index + 1}`}
-                />
-              ))}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-white bg-white/80 p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900/80">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="rounded-xl bg-primary p-5 text-white">
-                <p className="text-3xl font-bold">
-                  {featuredLessons.length || 0}
-                </p>
-                <p className="text-sm opacity-90">Featured lessons</p>
-              </div>
-              <div className="rounded-xl bg-secondary p-5 text-white">
-                <p className="text-3xl font-bold">
-                  {topContributors.length || 0}
-                </p>
-                <p className="text-sm opacity-90">Active voices</p>
-              </div>
-              <div className="col-span-2 rounded-xl bg-gray-900 p-5 text-white">
-                <p className="mb-2 text-sm text-gray-300">Community focus</p>
-                <p className="text-xl font-semibold">
-                  Public, private, free, and premium lessons with secure access
-                  rules.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="bg-white px-4 py-16 dark:bg-slate-950">
-        <div className="mx-auto max-w-7xl">
-          <h2 className="mb-10 text-center text-3xl font-bold">
-            Why Learning From Life Matters
-          </h2>
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
-            {[
-              [
-                "Preserve Wisdom",
-                "Document meaningful lessons before they fade.",
-              ],
-              [
-                "Share Context",
-                "Help others learn from real lived experience.",
-              ],
-              ["Track Growth", "See patterns in your reflections over time."],
-              [
-                "Learn Mindfully",
-                "Browse grounded insights from the community.",
-              ],
-            ].map(([title, copy]) => (
-              <div key={title} className="card p-6">
-                <h3 className="mb-2 text-lg font-bold">{title}</h3>
-                <p className="text-sm leading-6 text-gray-600 dark:text-slate-300">
-                  {copy}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="bg-gray-50 px-4 py-16 dark:bg-slate-900">
-        <div className="mx-auto max-w-7xl">
-          <div className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div>
-              <h2 className="text-3xl font-bold">Featured Life Lessons</h2>
-              <p className="mt-2 text-gray-600 dark:text-slate-300">
-                Admin-curated lessons and high-value community reflections.
-              </p>
-            </div>
-            <Link to="/lessons" className="btn-primary self-start sm:self-auto">
-              View All
+    <section
+      className={`on-tone ${toneClass(tone)} text-pen transition-colors duration-500`}
+    >
+      <div className="mx-auto grid max-w-page gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1fr_1.05fr] lg:items-center lg:gap-16 lg:py-20">
+        <div>
+          <h1 className="text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
+            Someone already learned this the hard way
+          </h1>
+          <p className="mt-5 max-w-md text-lg sm:text-xl">
+            Read short, true lessons from other people’s lives. Write down your
+            own before you forget them.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link to="/lessons" className="btn btn-pen">
+              Browse lessons
+            </Link>
+            <Link
+              to={user ? "/dashboard/add-lesson" : "/register"}
+              className="btn border-2 border-pen hover:bg-pen/10"
+            >
+              Write a lesson
             </Link>
           </div>
-
-          {featuredLoading ? (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {Array.from({ length: 6 }).map((_, index) => (
-                <div
-                  key={index}
-                  className="h-72 animate-pulse rounded-lg bg-white shadow dark:bg-slate-800"
-                />
-              ))}
-            </div>
-          ) : featuredLessons.length > 0 ? (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {featuredLessons.map((lesson) => (
-                <LessonCard
-                  key={lesson._id}
-                  lesson={lesson}
-                  onFavoriteClick={handleFavoriteClick}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-lg bg-white p-10 text-center shadow dark:bg-slate-900">
-              <h3 className="text-xl font-bold">No featured lessons yet</h3>
-              <p className="mt-2 text-gray-600 dark:text-slate-300">
-                Admins can feature strong lessons from the moderation dashboard.
-              </p>
-            </div>
-          )}
         </div>
-      </section>
 
-      <section className="bg-white px-4 py-16 dark:bg-slate-950">
-        <div className="mx-auto max-w-7xl">
-          <h2 className="mb-8 text-3xl font-bold">
-            Top Contributors of the Week
-          </h2>
-          {contributorsLoading ? (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              {Array.from({ length: 3 }).map((_, index) => (
-                <div
-                  key={index}
-                  className="h-28 animate-pulse rounded-lg bg-gray-100 dark:bg-slate-800"
-                />
-              ))}
-            </div>
-          ) : topContributors.length ? (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              {topContributors.map((author) => (
-                <Link
-                  key={author._id}
-                  to={`/profile/${author._id}`}
-                  className="rounded-lg border border-gray-200 p-5 transition hover:border-primary dark:border-slate-800 dark:hover:border-primary"
+        <div>
+          <fieldset>
+            <legend className="mb-3 text-lg font-semibold">
+              What are you in the mood for?
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {EMOTIONAL_TONES.map((option) => (
+                <label
+                  key={option}
+                  className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border-2 border-pen px-3 font-semibold hover:bg-pen/10 has-[:checked]:bg-pen has-[:checked]:text-[#fff] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pen"
                 >
-                  <p className="font-semibold">{author.name}</p>
-                  <p className="text-sm text-gray-600 dark:text-slate-300">
-                    {author.lessonCount || 0} lessons this week
-                  </p>
-                </Link>
+                  <input
+                    type="radio"
+                    name="tone"
+                    className="sr-only"
+                    checked={tone === option}
+                    onChange={() => setTone(option)}
+                  />
+                  {option}
+                </label>
               ))}
             </div>
-          ) : (
-            <p className="text-gray-600 dark:text-slate-300">
-              No contributors available this week.
-            </p>
-          )}
-        </div>
-      </section>
+          </fieldset>
 
-      <section className="bg-gray-50 px-4 py-16 dark:bg-slate-900">
-        <div className="mx-auto max-w-7xl">
-          <div className="mb-6 flex items-center justify-between">
-            <h2 className="text-3xl font-bold">Most Saved Lessons</h2>
-            <Link to="/lessons" className="text-sm text-primary underline">
-              View all
-            </Link>
+          <div
+            aria-live="polite"
+            aria-busy={loading}
+            className="mt-5 flex min-h-[19rem] flex-col rounded-xl bg-[#fff] p-6 sm:p-8"
+          >
+            {lesson ? (
+              <div className={`flex flex-1 flex-col ${loading ? "opacity-50" : ""}`}>
+                <h2 className="line-clamp-3 break-words font-serif pb-1 text-2xl font-semibold leading-snug sm:text-3xl sm:leading-snug">
+                  {lesson.title}
+                </h2>
+                <p className="mt-3 line-clamp-4 break-words font-serif text-lg leading-relaxed text-pen/80">
+                  {lesson.description}
+                </p>
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-6">
+                  <span className="flex min-w-0 items-center gap-2.5 font-semibold">
+                    <Avatar
+                      name={lesson.userId?.name}
+                      photoURL={lesson.userId?.photoURL}
+                    />
+                    <span className="truncate">
+                      {lesson.userId?.name || "Former member"}
+                    </span>
+                  </span>
+                  <Link
+                    to={`/lessons/${lesson._id}`}
+                    className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+                  >
+                    Read this lesson
+                  </Link>
+                </div>
+              </div>
+            ) : loading ? (
+              <div className="animate-pulse space-y-4">
+                <div className="h-8 w-4/5 rounded bg-pen/10" />
+                <div className="h-5 rounded bg-pen/10" />
+                <div className="h-5 w-3/5 rounded bg-pen/10" />
+              </div>
+            ) : (
+              <div className="my-auto">
+                <h2 className="font-serif text-2xl font-semibold">
+                  {error
+                    ? "This lesson did not load"
+                    : `Nobody has shared a ${tone.toLowerCase()} lesson yet`}
+                </h2>
+                <p className="mt-2">
+                  {error
+                    ? "Check your connection, then pick a tone again."
+                    : "Yours could be the first one people find here."}
+                </p>
+              </div>
+            )}
           </div>
-
-          {mostSavedLoading ? (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {Array.from({ length: 3 }).map((_, index) => (
-                <div
-                  key={index}
-                  className="h-72 animate-pulse rounded-lg bg-white shadow dark:bg-slate-800"
-                />
-              ))}
-            </div>
-          ) : mostSavedLessons.length ? (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {mostSavedLessons.map((lesson) => (
-                <LessonCard
-                  key={lesson._id}
-                  lesson={lesson}
-                  onFavoriteClick={handleFavoriteClick}
-                />
-              ))}
-            </div>
-          ) : (
-            <p className="text-gray-600 dark:text-slate-300">
-              No saved lessons yet.
-            </p>
-          )}
         </div>
-      </section>
+      </div>
+    </section>
+  );
+};
+
+const Section = ({ title, action, children }) => (
+  <section className="mx-auto max-w-page px-4 pt-14 sm:px-6 sm:pt-20">
+    <div className="mb-6 flex flex-wrap items-baseline justify-between gap-3">
+      <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h2>
+      {action}
     </div>
+    {children}
+  </section>
+);
+
+const Featured = () => {
+  const { data, loading, error } = useApi("/lessons/featured", { limit: 6 });
+  if (error || data?.lessons.length === 0) return null;
+  return (
+    <Section
+      title="Picked by our editors"
+      action={
+        <Link to="/lessons" className="link">
+          See all lessons
+        </Link>
+      }
+    >
+      {data ? (
+        <LessonGrid lessons={data.lessons} dimmed={loading} />
+      ) : (
+        <LessonGridSkeleton count={3} />
+      )}
+    </Section>
+  );
+};
+
+const MostSaved = () => {
+  const { data } = useApi("/lessons/top-saved");
+  if (!data?.lessons.length) return null;
+  return (
+    <Section title="Lessons people keep">
+      <ol className="overflow-hidden rounded-xl bg-surface">
+        {data.lessons.map((lesson) => (
+          <li
+            key={lesson._id}
+            className="relative flex items-stretch border-b border-line last:border-0 hover:bg-sunken"
+          >
+            <span
+              aria-hidden="true"
+              className={`w-3 shrink-0 ${toneClass(lesson.emotionalTone)}`}
+            />
+            <div className="flex min-w-0 flex-1 flex-col gap-1 p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+              <Link
+                to={`/lessons/${lesson._id}`}
+                className="break-words font-serif text-xl font-semibold after:absolute after:inset-0"
+              >
+                {lesson.title}
+              </Link>
+              <span className="shrink-0 text-muted">
+                Saved by {plural(lesson.favoritesCount, "person", "people")}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </Section>
+  );
+};
+
+const Contributors = () => {
+  const { data } = useApi("/lessons/top-contributors-week");
+  if (!data?.contributors.length) return null;
+  return (
+    <Section title="Writing the most this week">
+      <ul className="flex flex-wrap gap-x-10 gap-y-5">
+        {data.contributors.map((person) => (
+          <li key={person._id}>
+            <Link
+              to={`/profile/${person._id}`}
+              className="group flex items-center gap-3"
+            >
+              <Avatar name={person.name} photoURL={person.photoURL} size="md" />
+              <span>
+                <span className="block font-semibold group-hover:underline">
+                  {person.name}
+                </span>
+                <span className="text-muted">
+                  {plural(person.lessonCount, "lesson")}
+                </span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+};
+
+const Home = () => {
+  useTitle();
+  return (
+    <>
+      <ToneHero />
+      <Featured />
+      <MostSaved />
+      <Contributors />
+    </>
   );
 };
 

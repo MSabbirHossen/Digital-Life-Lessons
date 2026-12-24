@@ -1,178 +1,107 @@
 import express from "express";
-import * as lessonController from "../controllers/lessonController.js";
-import * as favoriteController from "../controllers/favoriteController.js";
+import * as favorites from "../controllers/favoriteController.js";
+import * as lessons from "../controllers/lessonController.js";
+import * as reports from "../controllers/reportController.js";
 import {
   optionalVerifyToken,
+  requireAccount,
+  requireStaff,
   verifyToken,
-  verifyAdmin,
 } from "../middleware/authMiddleware.js";
 import {
-  validateLessonMiddleware,
-  validateCommentMiddleware,
-  validateReportMiddleware,
-} from "../middleware/validationMiddleware.js";
-import {
-  lessonCreationLimiter,
   commentLimiter,
+  lessonCreationLimiter,
   reportLimiter,
 } from "../middleware/rateLimitMiddleware.js";
 import {
   validateObjectIdBody,
   validateObjectIdParam,
 } from "../middleware/validateObjectId.js";
+import {
+  validateComment,
+  validateLesson,
+  validateReport,
+} from "../middleware/validationMiddleware.js";
 
 const router = express.Router();
+const signedIn = [verifyToken, requireAccount];
+const lessonId = validateObjectIdParam("id");
 
-// Public routes for browsing
-router.get("/", optionalVerifyToken, lessonController.getPublicLessons);
-router.get("/public", optionalVerifyToken, lessonController.getPublicLessons);
-router.get(
-  "/featured",
-  optionalVerifyToken,
-  lessonController.getFeaturedLessons,
-);
-router.get(
-  "/top-saved",
-  optionalVerifyToken,
-  lessonController.getTopSavedLessons,
-);
-router.get(
-  "/top-contributors-week",
-  optionalVerifyToken,
-  lessonController.getTopContributorsOfWeek,
-);
+// Browsing
+router.get("/public", optionalVerifyToken, lessons.getPublicLessons);
+router.get("/featured", optionalVerifyToken, lessons.getFeaturedLessons);
+router.get("/top-saved", optionalVerifyToken, lessons.getTopSavedLessons);
+router.get("/top-contributors-week", lessons.getTopContributorsOfWeek);
 
-// Protected routes - must come before /:id routes
-router.get("/user/my-lessons", verifyToken, lessonController.getUserLessons);
-
-// Favorites routes - must come before /:id routes
-router.get(
-  "/favorites/my-favorites",
-  verifyToken,
-  favoriteController.getUserFavorites,
-);
-router.get(
-  "/favorites/check/:lessonId",
-  verifyToken,
-  validateObjectIdParam("lessonId"),
-  favoriteController.isFavorited,
-);
+// The signed-in person's own lessons and saves
+router.get("/user/my-lessons", signedIn, lessons.getUserLessons);
+router.get("/favorites/my-favorites", signedIn, favorites.getUserFavorites);
 router.post(
   "/favorites/add",
-  verifyToken,
+  signedIn,
   validateObjectIdBody("lessonId"),
-  favoriteController.addFavorite,
+  favorites.addFavorite,
 );
 router.post(
   "/favorites/remove",
-  verifyToken,
+  signedIn,
   validateObjectIdBody("lessonId"),
-  favoriteController.removeFavorite,
+  favorites.removeFavorite,
 );
 
-// Admin report routes - must come before /:id routes
-router.get(
-  "/admin/all",
-  verifyToken,
-  verifyAdmin,
-  lessonController.getAdminLessons,
-);
-router.patch(
-  "/admin/:id/featured",
-  verifyToken,
-  verifyAdmin,
-  validateObjectIdParam("id"),
-  lessonController.toggleFeaturedLesson,
-);
-router.get(
-  "/admin/reports/all",
-  verifyToken,
-  verifyAdmin,
-  favoriteController.getAllReports,
-);
-router.post(
-  "/admin/reports/:reportId/resolve",
-  verifyToken,
-  verifyAdmin,
+// Moderation (admins and moderators)
+const staff = express.Router();
+staff.use(verifyToken, requireStaff);
+staff.get("/all", lessons.getAllLessons);
+staff.patch("/:id/featured", lessonId, lessons.setFeatured);
+staff.get("/reports/all", reports.getReports);
+staff.post(
+  "/reports/:reportId/resolve",
   validateObjectIdParam("reportId"),
-  favoriteController.resolveReport,
+  reports.resolveReport,
 );
-router.delete(
-  "/admin/reports/:lessonId/delete",
-  verifyToken,
-  verifyAdmin,
-  validateObjectIdParam("lessonId"),
-  favoriteController.deleteReportedLesson,
-);
+router.use("/admin", staff);
 
-// Lesson specific routes - with validation and rate limiting
+// A single lesson. Keep these last: "/:id" matches anything.
 router.post(
   "/",
-  verifyToken,
+  signedIn,
   lessonCreationLimiter,
-  validateLessonMiddleware,
-  lessonController.createLesson,
+  validateLesson,
+  lessons.createLesson,
 );
+router.get("/:id", lessonId, optionalVerifyToken, lessons.getLessonById);
+router.put("/:id", lessonId, signedIn, validateLesson, lessons.updateLesson);
+router.delete("/:id", lessonId, signedIn, lessons.deleteLesson);
 router.get(
   "/:id/similar",
+  lessonId,
   optionalVerifyToken,
-  validateObjectIdParam("id"),
-  lessonController.getSimilarLessons,
+  lessons.getSimilarLessons,
 );
-router.get(
-  "/:id",
-  optionalVerifyToken,
-  validateObjectIdParam("id"),
-  lessonController.getLessonById,
-);
-router.get(
-  "/:id/comments",
-  optionalVerifyToken,
-  validateObjectIdParam("id"),
-  lessonController.getComments,
-);
-router.put(
-  "/:id",
-  verifyToken,
-  validateObjectIdParam("id"),
-  validateLessonMiddleware,
-  lessonController.updateLesson,
-);
-router.delete(
-  "/:id",
-  verifyToken,
-  validateObjectIdParam("id"),
-  lessonController.deleteLesson,
-);
-router.post(
-  "/:id/like",
-  verifyToken,
-  validateObjectIdParam("id"),
-  lessonController.toggleLike,
-);
+router.post("/:id/like", lessonId, signedIn, lessons.toggleLike);
+router.get("/:id/comments", lessonId, optionalVerifyToken, lessons.getComments);
 router.post(
   "/:id/comment",
-  verifyToken,
-  validateObjectIdParam("id"),
+  lessonId,
+  signedIn,
   commentLimiter,
-  validateCommentMiddleware,
-  lessonController.addComment,
+  validateComment,
+  lessons.addComment,
 );
 router.delete(
   "/:id/comment/:commentId",
-  verifyToken,
   validateObjectIdParam("id", "commentId"),
-  lessonController.deleteComment,
+  signedIn,
+  lessons.deleteComment,
 );
-
-// Reports - with validation and rate limiting
 router.post(
   "/:id/report",
-  verifyToken,
-  validateObjectIdParam("id"),
+  lessonId,
+  signedIn,
   reportLimiter,
-  validateReportMiddleware,
-  favoriteController.reportLesson,
+  validateReport,
+  reports.reportLesson,
 );
 
 export default router;

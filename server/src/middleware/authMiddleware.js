@@ -1,63 +1,47 @@
-import admin from "../config/firebase.js";
-import User from "../models/User.js";
+import { firebaseAuth } from "../config/firebase.js";
+import { getDbUserFromRequest } from "../utils/accessControl.js";
+import { HttpError, forbidden } from "../utils/httpError.js";
+
+const readToken = (req) =>
+  /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || "")?.[1];
 
 export const verifyToken = async (req, res, next) => {
-  const token = req.headers.authorization?.split("Bearer ")[1];
-
-  if (!token) {
-    return res
-      .status(401)
-      .json({ success: false, message: "No token provided" });
-  }
+  const token = readToken(req);
+  if (!token) throw new HttpError(401, "Sign in to continue.");
 
   try {
-    const decodedToken = await admin.auth().verifyIdToken(token);
-    req.user = decodedToken;
-    next();
-  } catch (error) {
-    console.error("Token verification error:", error.message);
-    return res
-      .status(401)
-      .json({ success: false, message: "Invalid or expired token" });
+    req.user = await firebaseAuth.verifyIdToken(token);
+  } catch {
+    throw new HttpError(401, "Your session has expired. Sign in again.");
   }
+  next();
 };
 
+// Public routes stay public: a stale token is treated as "signed out".
 export const optionalVerifyToken = async (req, res, next) => {
-  const token = req.headers.authorization?.split("Bearer ")[1];
-
-  if (!token) {
-    return next();
+  const token = readToken(req);
+  if (token) {
+    req.user = await firebaseAuth.verifyIdToken(token).catch(() => undefined);
   }
-
-  try {
-    req.user = await admin.auth().verifyIdToken(token);
-    return next();
-  } catch (error) {
-    console.error("Optional token verification error:", error.message);
-    return res
-      .status(401)
-      .json({ success: false, message: "Invalid or expired token" });
-  }
+  next();
 };
 
-export const verifyAdmin = async (req, res, next) => {
-  if (!req.user) {
-    return res
-      .status(401)
-      .json({ success: false, message: "Authentication required" });
-  }
+// Loads the account behind the token, for routes that act on its behalf.
+export const requireAccount = async (req, res, next) => {
+  const user = await getDbUserFromRequest(req);
+  if (!user) throw new HttpError(404, "Account not found. Sign in again.");
+  next();
+};
 
-  try {
-    const user = await User.findOne({ uid: req.user.uid });
-    if (!user || user.role !== "admin") {
-      return res
-        .status(403)
-        .json({ success: false, message: "Admin access required" });
+const requireRole =
+  (...roles) =>
+  async (req, res, next) => {
+    const user = await getDbUserFromRequest(req);
+    if (!roles.includes(user?.role)) {
+      throw forbidden("You do not have permission to do that.");
     }
-    req.dbUser = user;
     next();
-  } catch (error) {
-    console.error("Admin verification error:", error);
-    return res.status(500).json({ success: false, message: "Server error" });
-  }
-};
+  };
+
+export const requireAdmin = requireRole("admin");
+export const requireStaff = requireRole("admin", "moderator");

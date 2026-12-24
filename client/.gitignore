@@ -47,3 +47,7 @@ skills-lock.json
 
 
 
+
+# Browser tests
+test-results/
+playwright-report/
