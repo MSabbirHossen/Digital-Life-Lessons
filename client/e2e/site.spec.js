@@ -55,6 +55,9 @@ test("choosing a tone shows a lesson in that tone", async ({ page }) => {
     page.getByRole("heading", { name: /cut your own hair/ }).first(),
   ).toBeVisible();
   await page.getByRole("link", { name: "Read this lesson" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    /cut your own hair/,
+  );
   await expect(page.getByText("The hat was a second problem.")).toBeVisible();
   await page.waitForLoadState("networkidle");
   await expectSoundPage(page);

@@ -15,7 +15,7 @@ Firebase handles sign-in (email and Google). Stripe handles the Premium payment.
 
 ## Run it locally
 
-You need Node.js 22.12 or newer, a MongoDB database, a Firebase project and a Stripe account in test mode.
+You need Node.js 24.12 or newer, a MongoDB database, a Firebase project and a Stripe account in test mode.
 
 ```bash
 cd server
@@ -63,7 +63,7 @@ To make the first admin, set `ADMIN_EMAIL` on the server. That person becomes an
 
 ## Deploy
 
-**API.** On Vercel, set the root directory to `server`. Any Node.js 22 host also works with `npm start`. Set everything in `server/.env.example`. In production `CLIENT_URL` is required and must be the exact address of the site.
+**API.** On Vercel, set the root directory to `server`. Any Node.js 24 host also works with `npm start`. Set everything in `server/.env.example`. In production `CLIENT_URL` is required and must be the exact address of the site.
 
 **Web app.** Set the root directory to `client` and set everything in `client/.env.example`. `vercel.json` and `firebase.json` contain the security headers. If your API is not at `digital-life-lessons-server.vercel.app`, change that address in `connect-src` in the file your host uses, or browsers will block it.
 
