@@ -1,33 +1,19 @@
-import mongoose from "mongoose";
+import { badRequest } from "../utils/httpError.js";
 
-export const validateObjectIdParam =
-  (...paramNames) =>
+const isObjectId = (value) =>
+  typeof value === "string" && /^[a-f\d]{24}$/i.test(value);
+
+const validate =
+  (source) =>
+  (...names) =>
   (req, res, next) => {
-    for (const paramName of paramNames) {
-      const value = req.params[paramName];
-      if (value && !mongoose.isValidObjectId(value)) {
-        return res.status(400).json({
-          success: false,
-          message: `Invalid ${paramName}`,
-        });
+    for (const name of names) {
+      if (!isObjectId(req[source]?.[name])) {
+        throw badRequest(`Invalid ${name}`);
       }
     }
-
     next();
   };
 
-export const validateObjectIdBody =
-  (...fieldNames) =>
-  (req, res, next) => {
-    for (const fieldName of fieldNames) {
-      const value = req.body[fieldName];
-      if (value && !mongoose.isValidObjectId(value)) {
-        return res.status(400).json({
-          success: false,
-          message: `Invalid ${fieldName}`,
-        });
-      }
-    }
-
-    next();
-  };
+export const validateObjectIdParam = validate("params");
+export const validateObjectIdBody = validate("body");

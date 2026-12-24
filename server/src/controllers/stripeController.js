@@ -1,194 +1,134 @@
-import Stripe from "stripe";
 import { config } from "../config/config.js";
-import User from "../models/User.js";
+import { PREMIUM_PRICE } from "../constants.js";
 import WebhookLog from "../models/WebhookLog.js";
+import {
+  grantPremium,
+  revokePremium,
+  stripe,
+} from "../services/premiumService.js";
+import { badRequest, forbidden } from "../utils/httpError.js";
 
-const stripe = new Stripe(config.stripe.secretKey);
-
-// Create checkout session
 export const createCheckoutSession = async (req, res) => {
-  try {
-    const user = await User.findOne({ uid: req.user.uid });
+  const user = req.dbUser;
+  if (user.isPremium) throw badRequest("You already have Premium.");
 
-    if (!user) {
-      return res
-        .status(404)
-        .json({ success: false, message: "User not found" });
-    }
-
-    if (user.isPremium) {
-      return res
-        .status(400)
-        .json({ success: false, message: "User is already premium" });
-    }
-
-    const session = await stripe.checkout.sessions.create({
-      payment_method_types: ["card"],
-      line_items: [
-        {
-          price_data: {
-            currency: "bdt",
-            product_data: {
-              name: "Digital Life Lessons - Premium Membership",
-              description: "Lifetime access to all premium lessons",
-            },
-            unit_amount: 150000, // 1500 BDT in cents
+  const metadata = { userId: user._id.toString() };
+  const session = await stripe.checkout.sessions.create({
+    mode: "payment",
+    payment_method_types: ["card"],
+    line_items: [
+      {
+        price_data: {
+          currency: PREMIUM_PRICE.currency,
+          product_data: {
+            name: "Digital Life Lessons Premium",
+            description: "Lifetime access to every premium lesson",
           },
-          quantity: 1,
+          unit_amount: PREMIUM_PRICE.unitAmount,
         },
-      ],
-      mode: "payment",
-      success_url: `${config.primaryClientUrl}/payment/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${config.primaryClientUrl}/payment/cancel`,
-      customer_email: user.email,
-      metadata: {
-        userId: user._id.toString(),
-        uid: user.uid,
+        quantity: 1,
       },
-    });
+    ],
+    success_url: `${config.primaryClientUrl}/payment/success?session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${config.primaryClientUrl}/payment/cancel`,
+    customer_email: user.email,
+    metadata,
+    payment_intent_data: { metadata },
+  });
 
-    res.json({ success: true, sessionId: session.id, url: session.url });
-  } catch (error) {
-    console.error("Error creating checkout session:", error);
-    res
-      .status(500)
-      .json({ success: false, message: "Failed to create checkout session" });
-  }
+  res.json({ success: true, url: session.url });
 };
 
-// Read-only payment verification. Premium upgrades are applied only by webhook.
+/**
+ * Called when the buyer returns from Stripe. It reads the session from Stripe
+ * itself, so Premium still activates if the webhook is late or misconfigured.
+ */
 export const verifyPayment = async (req, res) => {
-  try {
-    const { sessionId } = req.body;
-
-    if (!sessionId) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Session ID required" });
-    }
-
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
-
-    if (session.payment_status !== "paid") {
-      return res
-        .status(400)
-        .json({ success: false, message: "Payment not completed" });
-    }
-
-    res.json({
-      success: true,
-      paid: true,
-      message: "Payment completed. Premium activation is handled by webhook.",
-    });
-  } catch (error) {
-    console.error("Error verifying payment:", error);
-    res
-      .status(500)
-      .json({ success: false, message: "Failed to verify payment" });
+  const { sessionId } = req.body ?? {};
+  if (typeof sessionId !== "string" || !/^cs_\w+$/.test(sessionId)) {
+    throw badRequest("Invalid payment session");
   }
+
+  const session = await stripe.checkout.sessions.retrieve(sessionId, {
+    expand: ["payment_intent.latest_charge"],
+  });
+
+  if (session.metadata?.userId !== req.dbUser._id.toString()) {
+    throw forbidden("This payment belongs to another account.");
+  }
+
+  const charge = session.payment_intent?.latest_charge;
+  const isSettled =
+    session.payment_status === "paid" && !charge?.refunded && !charge?.disputed;
+
+  const user = isSettled ? await grantPremium(session) : req.dbUser;
+  res.json({ success: true, isPremium: user.isPremium });
 };
 
-// ✅ IMPROVED: Webhook for Stripe events with idempotency
+const handlers = {
+  "checkout.session.completed": (session) =>
+    session.payment_status === "paid" ? grantPremium(session) : undefined,
+  "checkout.session.async_payment_succeeded": (session) =>
+    grantPremium(session),
+  "charge.refunded": (charge) =>
+    charge.refunded ? revokePremium(charge.payment_intent) : undefined,
+  "charge.dispute.closed": (dispute) =>
+    dispute.status === "lost"
+      ? revokePremium(dispute.payment_intent)
+      : undefined,
+};
+
+const recordEvent = (event, fields) =>
+  WebhookLog.updateOne(
+    { stripeEventId: event.id },
+    { $set: { eventType: event.type, ...fields } },
+    { upsert: true },
+  );
+
 export const handleStripeWebhook = async (req, res) => {
-  const sig = req.headers["stripe-signature"];
-
   let event;
-
   try {
     event = stripe.webhooks.constructEvent(
       req.body,
-      sig,
+      req.headers["stripe-signature"],
       config.stripe.webhookSecret,
     );
-  } catch (err) {
-    console.error("Webhook signature verification failed:", err.message);
-    return res.status(400).send(`Webhook Error: ${err.message}`);
+  } catch {
+    throw badRequest("Invalid webhook signature");
   }
+
+  const handler = handlers[event.type];
+  if (!handler) return res.json({ received: true });
+
+  const seen = await WebhookLog.findOne({ stripeEventId: event.id }).lean();
+  if (seen?.processed) return res.json({ received: true, duplicate: true });
 
   try {
-    // ✅ Check if webhook already processed (idempotency)
-    const existingLog = await WebhookLog.findOne({ stripeEventId: event.id });
-
-    if (existingLog && existingLog.processed) {
-      console.log(`⚠️ Webhook ${event.id} already processed, skipping...`);
-      return res.json({ received: true, alreadyProcessed: true });
+    const user = await handler(event.data.object);
+    if (user === null) {
+      // The account is gone. Retrying cannot help, so record it for follow-up.
+      console.error(
+        JSON.stringify({
+          level: "error",
+          message: "Stripe event has no matching account",
+          eventId: event.id,
+          eventType: event.type,
+        }),
+      );
     }
-
-    // ✅ Handle checkout session completion
-    if (event.type === "checkout.session.completed") {
-      const session = event.data.object;
-
-      // ✅ Verify payment status before updating
-      if (session.payment_status === "paid") {
-        const userId = session.metadata?.userId;
-        if (!userId) {
-          throw new Error("Stripe session missing userId metadata");
-        }
-
-        try {
-          const user = await User.findByIdAndUpdate(
-            userId,
-            {
-              isPremium: true,
-              stripeCustomerId: session.customer || null,
-              stripeSessionId: session.id,
-            },
-            { new: true },
-          );
-
-          if (!user) {
-            throw new Error(`User not found for Stripe metadata userId ${userId}`);
-          }
-
-          // ✅ Log successful webhook processing
-          await WebhookLog.create({
-            stripeEventId: event.id,
-            eventType: event.type,
-            userId: user._id,
-            processed: true,
-            metadata: {
-              sessionId: session.id,
-              email: user.email,
-            },
-          });
-
-          console.log(`✅ User ${user.email} upgraded to Premium via webhook`);
-        } catch (userError) {
-          // ✅ Log failed webhook processing
-          await WebhookLog.create({
-            stripeEventId: event.id,
-            eventType: event.type,
-            processed: false,
-            error: userError.message,
-          });
-          throw userError;
-        }
-      }
-    }
-
-    res.json({ received: true, success: true });
+    await recordEvent(event, {
+      processed: true,
+      userId: user?._id,
+      error: user === null ? "No matching account" : null,
+    });
   } catch (error) {
-    console.error("Error processing webhook:", error);
-    res
-      .status(500)
-      .json({ success: false, message: "Webhook processing error" });
+    await recordEvent(event, { processed: false, error: error.message });
+    throw error; // A 500 tells Stripe to retry.
   }
+
+  res.json({ received: true });
 };
 
-// Get payment status
-export const getPaymentStatus = async (req, res) => {
-  try {
-    const user = await User.findOne({ uid: req.user.uid });
-
-    if (!user) {
-      return res
-        .status(404)
-        .json({ success: false, message: "User not found" });
-    }
-
-    res.json({ success: true, isPremium: user.isPremium });
-  } catch (error) {
-    console.error("Error fetching payment status:", error);
-    res.status(500).json({ success: false, message: "Server error" });
-  }
+export const getPaymentStatus = (req, res) => {
+  res.json({ success: true, isPremium: req.dbUser.isPremium });
 };

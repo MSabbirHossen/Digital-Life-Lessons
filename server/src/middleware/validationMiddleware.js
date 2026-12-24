@@ -1,186 +1,92 @@
 import validator from "validator";
+import {
+  ACCESS_LEVELS,
+  EMOTIONAL_TONES,
+  LESSON_CATEGORIES,
+  REPORT_REASONS,
+  VISIBILITIES,
+} from "../constants.js";
+import { badRequest } from "../utils/httpError.js";
 
-// Lesson validation schema
-export const validateLesson = (data) => {
-  const errors = [];
+const text = (value) => (typeof value === "string" ? value.trim() : "");
 
-  // Title validation
-  if (!data.title || data.title.trim().length < 3) {
-    errors.push("Title must be at least 3 characters");
-  }
-  if (data.title && data.title.length > 200) {
-    errors.push("Title must be less than 200 characters");
-  }
+export const isHttpsUrl = (value) =>
+  value.length <= 2048 &&
+  validator.isURL(value, { protocols: ["https"], require_protocol: true });
 
-  // Description validation
-  if (!data.description || data.description.trim().length < 10) {
-    errors.push("Description must be at least 10 characters");
-  }
-  if (data.description && data.description.length > 5000) {
-    errors.push("Description must be less than 5000 characters");
-  }
+/**
+ * Each parser returns only known fields, so controllers never see raw input.
+ */
+const parseLesson = (body) => {
+  const errors = {};
+  const data = {
+    title: text(body.title),
+    description: text(body.description),
+    category: body.category,
+    emotionalTone: body.emotionalTone,
+    imageURL: text(body.imageURL) || null,
+    visibility: body.visibility ?? "Public",
+    accessLevel: body.accessLevel ?? "Free",
+  };
 
-  // Category validation
-  const validCategories = [
-    "Personal Growth",
-    "Career",
-    "Relationships",
-    "Health",
-    "Finance",
-    "Spirituality",
-    "Learning",
-    "Other",
-  ];
-  if (!validCategories.includes(data.category)) {
-    errors.push("Invalid category");
-  }
+  if (data.title.length < 3 || data.title.length > 200)
+    errors.title = "Use between 3 and 200 characters.";
+  if (data.description.length < 10 || data.description.length > 5000)
+    errors.description = "Use between 10 and 5,000 characters.";
+  if (!LESSON_CATEGORIES.includes(data.category))
+    errors.category = "Choose a category.";
+  if (!EMOTIONAL_TONES.includes(data.emotionalTone))
+    errors.emotionalTone = "Choose a tone.";
+  if (data.imageURL && !isHttpsUrl(data.imageURL))
+    errors.imageURL = "Use a full image address that starts with https://";
+  if (!VISIBILITIES.includes(data.visibility))
+    errors.visibility = "Choose who can see this.";
+  if (!ACCESS_LEVELS.includes(data.accessLevel))
+    errors.accessLevel = "Choose an access level.";
 
-  // Emotional tone validation
-  const validTones = [
-    "Inspiring",
-    "Thoughtful",
-    "Cautionary",
-    "Joyful",
-    "Reflective",
-    "Humorous",
-    "Profound",
-  ];
-  if (!validTones.includes(data.emotionalTone)) {
-    errors.push("Invalid emotional tone");
-  }
-
-  // Image URL validation
-  if (
-    data.imageURL &&
-    data.imageURL.trim() &&
-    !validator.isURL(data.imageURL)
-  ) {
-    errors.push("Invalid image URL");
-  }
-
-  // Visibility validation
-  if (data.visibility && !["Public", "Private"].includes(data.visibility)) {
-    errors.push("Invalid visibility setting");
-  }
-
-  // Access level validation
-  if (data.accessLevel && !["Free", "Premium"].includes(data.accessLevel)) {
-    errors.push("Invalid access level");
-  }
-
-  return errors;
+  return { data, errors };
 };
 
-// User profile validation
-export const validateUserProfile = (data) => {
-  const errors = [];
+const parseProfile = (body) => {
+  const errors = {};
+  const data = { name: text(body.name), photoURL: text(body.photoURL) };
 
-  if (data.name && (data.name.trim().length < 2 || data.name.length > 100)) {
-    errors.push("Name must be between 2 and 100 characters");
-  }
+  if (data.name.length < 2 || data.name.length > 100)
+    errors.name = "Use between 2 and 100 characters.";
+  if (data.photoURL && !isHttpsUrl(data.photoURL))
+    errors.photoURL = "Use a full image address that starts with https://";
 
-  if (
-    data.photoURL &&
-    data.photoURL.trim() &&
-    !validator.isURL(data.photoURL)
-  ) {
-    errors.push("Invalid photo URL");
-  }
-
-  return errors;
+  return { data, errors };
 };
 
-// Comment validation
-export const validateComment = (data) => {
-  const errors = [];
-
-  if (!data.comment || data.comment.trim().length < 1) {
-    errors.push("Comment cannot be empty");
-  }
-  if (data.comment && data.comment.length > 1000) {
-    errors.push("Comment must be less than 1000 characters");
-  }
-
-  return errors;
+const parseComment = (body) => {
+  const data = { comment: text(body.comment) };
+  const errors = {};
+  if (data.comment.length < 1 || data.comment.length > 1000)
+    errors.comment = "Write between 1 and 1,000 characters.";
+  return { data, errors };
 };
 
-// Report validation
-export const validateReport = (data) => {
-  const errors = [];
-
-  const validReasons = [
-    "Inappropriate Content",
-    "Hate Speech or Harassment",
-    "Misleading or False Information",
-    "Spam or Promotional Content",
-    "Sensitive or Disturbing Content",
-    "Other",
-  ];
-
-  if (!validReasons.includes(data.reason)) {
-    errors.push("Invalid report reason");
-  }
-
-  if (data.description && data.description.length > 500) {
-    errors.push("Description must be less than 500 characters");
-  }
-
-  return errors;
+const parseReport = (body) => {
+  const data = { reason: body.reason, description: text(body.description) };
+  const errors = {};
+  if (!REPORT_REASONS.includes(data.reason)) errors.reason = "Choose a reason.";
+  if (data.description.length > 500)
+    errors.description = "Use 500 characters or fewer.";
+  return { data, errors };
 };
 
-// Middleware to sanitize and validate lesson data
-export const validateLessonMiddleware = (req, res, next) => {
-  const errors = validateLesson(req.body);
-
-  if (errors.length > 0) {
-    return res.status(400).json({ success: false, errors });
+const validateBody = (parse) => (req, res, next) => {
+  const { data, errors } = parse(req.body ?? {});
+  const messages = Object.values(errors);
+  if (messages.length > 0) {
+    throw badRequest("Check the highlighted fields.", errors);
   }
-
-  // ✅ Sanitize input
-  req.body.title = req.body.title?.trim() || "";
-  req.body.description = req.body.description?.trim() || "";
-  req.body.imageURL = req.body.imageURL?.trim() || "";
-
+  req.body = data;
   next();
 };
 
-export const validateCommentMiddleware = (req, res, next) => {
-  const errors = validateComment(req.body);
-
-  if (errors.length > 0) {
-    return res.status(400).json({ success: false, errors });
-  }
-
-  // ✅ Sanitize comment
-  req.body.comment = validator.trim(req.body.comment);
-
-  next();
-};
-
-export const validateUserProfileMiddleware = (req, res, next) => {
-  const errors = validateUserProfile(req.body);
-
-  if (errors.length > 0) {
-    return res.status(400).json({ success: false, errors });
-  }
-
-  if (req.body.name) req.body.name = validator.trim(req.body.name);
-  if (req.body.photoURL) req.body.photoURL = validator.trim(req.body.photoURL);
-
-  next();
-};
-
-export const validateReportMiddleware = (req, res, next) => {
-  const errors = validateReport(req.body);
-
-  if (errors.length > 0) {
-    return res.status(400).json({ success: false, errors });
-  }
-
-  // ✅ Sanitize description
-  if (req.body.description) {
-    req.body.description = validator.trim(req.body.description);
-  }
-
-  next();
-};
+export const validateLesson = validateBody(parseLesson);
+export const validateProfile = validateBody(parseProfile);
+export const validateComment = validateBody(parseComment);
+export const validateReport = validateBody(parseReport);

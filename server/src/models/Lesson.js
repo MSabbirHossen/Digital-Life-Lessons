@@ -1,4 +1,10 @@
 import mongoose from "mongoose";
+import {
+  ACCESS_LEVELS,
+  EMOTIONAL_TONES,
+  LESSON_CATEGORIES,
+  VISIBILITIES,
+} from "../constants.js";
 
 const lessonSchema = new mongoose.Schema(
   {
@@ -19,29 +25,12 @@ const lessonSchema = new mongoose.Schema(
     category: {
       type: String,
       required: true,
-      enum: [
-        "Personal Growth",
-        "Career",
-        "Relationships",
-        "Health",
-        "Finance",
-        "Spirituality",
-        "Learning",
-        "Other",
-      ],
+      enum: LESSON_CATEGORIES,
     },
     emotionalTone: {
       type: String,
       required: true,
-      enum: [
-        "Inspiring",
-        "Thoughtful",
-        "Cautionary",
-        "Joyful",
-        "Reflective",
-        "Humorous",
-        "Profound",
-      ],
+      enum: EMOTIONAL_TONES,
     },
     imageURL: {
       type: String,
@@ -49,12 +38,12 @@ const lessonSchema = new mongoose.Schema(
     },
     visibility: {
       type: String,
-      enum: ["Public", "Private"],
+      enum: VISIBILITIES,
       default: "Public",
     },
     accessLevel: {
       type: String,
-      enum: ["Free", "Premium"],
+      enum: ACCESS_LEVELS,
       default: "Free",
     },
     likes: [
@@ -83,17 +72,12 @@ const lessonSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-// ✅ Add database indexes for query optimization
-lessonSchema.index({ userId: 1 });
-lessonSchema.index({ visibility: 1 });
-lessonSchema.index({ category: 1 });
-lessonSchema.index({ emotionalTone: 1 });
-lessonSchema.index({ createdAt: -1 });
-lessonSchema.index({ favoritesCount: -1 });
+lessonSchema.index({ userId: 1, createdAt: -1 });
+lessonSchema.index({ visibility: 1, createdAt: -1 });
 lessonSchema.index({ visibility: 1, favoritesCount: -1, createdAt: -1 });
-lessonSchema.index({ visibility: 1, createdAt: -1, userId: 1 });
-lessonSchema.index({ visibility: 1, accessLevel: 1 });
-lessonSchema.index({ isFeatured: 1 });
-lessonSchema.index({ title: "text", description: "text" });
+lessonSchema.index({ visibility: 1, likesCount: -1, createdAt: -1 });
+lessonSchema.index({ visibility: 1, category: 1, createdAt: -1 });
+lessonSchema.index({ visibility: 1, emotionalTone: 1, createdAt: -1 });
+lessonSchema.index({ isFeatured: 1, visibility: 1 });
 
 export default mongoose.model("Lesson", lessonSchema);

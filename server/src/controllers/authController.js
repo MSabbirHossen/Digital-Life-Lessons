@@ -1,434 +1,301 @@
-import User from "../models/User.js";
 import { config } from "../config/config.js";
-import admin from "../config/firebase.js";
+import { ROLES } from "../constants.js";
+import { isHttpsUrl } from "../middleware/validationMiddleware.js";
 import Lesson from "../models/Lesson.js";
-import Favorite from "../models/Favorite.js";
-import Comment from "../models/Comment.js";
 import LessonReport from "../models/LessonReport.js";
+import User from "../models/User.js";
+import { deleteUserCascade } from "../services/deletionService.js";
+import { getDbUserFromRequest } from "../utils/accessControl.js";
+import { HttpError, badRequest, notFound } from "../utils/httpError.js";
 import {
-  escapeRegex,
+  PUBLIC_AUTHOR_FIELDS,
+  presentAccount,
+  presentLessons,
+} from "../utils/presenters.js";
+import {
   makePagination,
   parsePagination,
+  searchPattern,
 } from "../utils/queryUtils.js";
 
-// Register or update user in database
-export const registerUser = async (req, res) => {
+const cleanName = (...candidates) =>
+  candidates
+    .map((name) => (typeof name === "string" ? name.trim().slice(0, 100) : ""))
+    .find((name) => name.length >= 2);
+
+const findOrCreateAccount = async (token, body) => {
+  const existing = await User.findOne({ uid: token.uid });
+  if (existing) return { user: existing, created: false };
+
+  const photoURL = [body.photoURL, token.picture].find(
+    (url) => typeof url === "string" && isHttpsUrl(url),
+  );
+
   try {
-    const uid = req.user.uid;
-    const email = req.user.email;
-    const { name, photoURL } = req.body;
-
-    if (!uid || !email) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Missing authenticated user data" });
-    }
-
-    let user = await User.findOne({ uid });
-
-    if (!user) {
-      const newUserData = {
-        uid,
-        name: name || req.user.name || email.split("@")[0],
-        email,
-        photoURL: photoURL || "",
-      };
-
-      // Auto-promote to admin if email matches configured admin email
-      if (
-        email &&
-        email.toLowerCase() === (config.adminEmail || "").toLowerCase()
-      ) {
-        newUserData.role = "admin";
-      }
-
-      user = new User(newUserData);
-      await user.save();
-      return res
-        .status(201)
-        .json({ success: true, message: "User created successfully", user });
-    }
-
-    // Update existing user
-    if (name) user.name = name;
-    user.photoURL = photoURL || user.photoURL;
-    await user.save();
-
-    res.json({ success: true, message: "User updated successfully", user });
+    const user = await User.create({
+      uid: token.uid,
+      email: token.email,
+      name: cleanName(body.name, token.name, token.email.split("@")[0]) || "Member",
+      photoURL: photoURL || "",
+    });
+    return { user, created: true };
   } catch (error) {
-    console.error("Registration error:", error);
-    res
-      .status(500)
-      .json({ success: false, message: "Server error during registration" });
-  }
-};
+    if (error.code !== 11000) throw error;
 
-// Get current user profile
-export const getCurrentUser = async (req, res) => {
-  try {
-    const user = await User.findOne({ uid: req.user.uid }).select("-__v");
+    // Either a parallel request just created this account...
+    const raced = await User.findOne({ uid: token.uid });
+    if (raced) return { user: raced, created: false };
 
-    if (!user) {
-      return res
-        .status(404)
-        .json({ success: false, message: "User not found" });
+    // ...or the email belongs to an older sign-in. Only its proven owner may
+    // take the account over.
+    if (!token.email_verified) {
+      throw new HttpError(
+        409,
+        "An account with this email already exists. Verify your email to continue.",
+      );
     }
-
-    res.json({ success: true, user });
-  } catch (error) {
-    console.error("Error fetching user:", error);
-    res.status(500).json({ success: false, message: "Server error" });
-  }
-};
-
-// Get user by ID (for public profile)
-export const getUserById = async (req, res) => {
-  try {
-    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 9, 1), 24);
-    const skip = (page - 1) * limit;
-    const sort =
-      req.query.sort === "popular" ? { favoritesCount: -1 } : { createdAt: -1 };
-
-    const user = await User.findById(req.params.id).select(
-      "name photoURL lessonsCreated createdAt isPremium",
+    const relinked = await User.findOneAndUpdate(
+      { email: token.email.toLowerCase() },
+      { uid: token.uid },
+      { returnDocument: "after" },
     );
+    return { user: relinked, created: false };
+  }
+};
 
-    if (!user) {
-      return res
-        .status(404)
-        .json({ success: false, message: "User not found" });
-    }
+/**
+ * Called after every sign-in. The profile stored here is the source of truth,
+ * so an existing name or photo is never overwritten.
+ */
+export const syncAccount = async (req, res) => {
+  const token = req.user;
+  if (!token.email) throw badRequest("Your sign-in has no email address.");
 
-    const lessonQuery = { userId: user._id, visibility: "Public" };
-    const [total, publicLessons, totals] = await Promise.all([
-      Lesson.countDocuments(lessonQuery),
-      Lesson.find(lessonQuery)
-        .populate("userId", "name photoURL lessonsCreated")
-        .sort(sort)
-        .skip(skip)
-        .limit(limit),
-      Lesson.aggregate([
-        { $match: lessonQuery },
-        {
-          $group: {
-            _id: null,
-            likes: { $sum: "$likesCount" },
-            favorites: { $sum: "$favoritesCount" },
-            views: { $sum: "$views" },
-          },
+  const { user, created } = await findOrCreateAccount(token, req.body ?? {});
+
+  const isBootstrapAdmin =
+    config.adminEmail &&
+    token.email_verified === true &&
+    token.email.toLowerCase() === config.adminEmail;
+  if (isBootstrapAdmin && user.role !== "admin") {
+    user.role = "admin";
+    await user.save();
+  }
+
+  res
+    .status(created ? 201 : 200)
+    .json({ success: true, user: presentAccount(user) });
+};
+
+export const getCurrentUser = (req, res) => {
+  res.json({ success: true, user: presentAccount(req.dbUser) });
+};
+
+export const updateProfile = async (req, res) => {
+  req.dbUser.set(req.body);
+  await req.dbUser.save();
+  res.json({ success: true, user: presentAccount(req.dbUser) });
+};
+
+const assertNotLastAdmin = async (user) => {
+  if (user.role !== "admin") return;
+  if ((await User.countDocuments({ role: "admin" })) <= 1) {
+    throw badRequest("Make someone else an admin first.");
+  }
+};
+
+export const deleteOwnAccount = async (req, res) => {
+  await assertNotLastAdmin(req.dbUser);
+  await deleteUserCascade(req.dbUser);
+  res.json({ success: true });
+};
+
+export const getPublicProfile = async (req, res) => {
+  const { page, limit, skip } = parsePagination(req.query, {
+    limit: 9,
+    maxLimit: 24,
+  });
+  const sort =
+    req.query.sort === "popular"
+      ? { favoritesCount: -1, createdAt: -1 }
+      : { createdAt: -1 };
+
+  const [viewer, author] = await Promise.all([
+    getDbUserFromRequest(req),
+    User.findById(req.params.id)
+      .select("name photoURL createdAt isPremium specialBadge")
+      .lean(),
+  ]);
+  if (!author) throw notFound("Author");
+
+  const query = { userId: author._id, visibility: "Public" };
+  const [lessons, [totals]] = await Promise.all([
+    Lesson.find(query)
+      .populate("userId", PUBLIC_AUTHOR_FIELDS)
+      .sort(sort)
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Lesson.aggregate([
+      { $match: query },
+      {
+        $group: {
+          _id: null,
+          publicLessons: { $sum: 1 },
+          likes: { $sum: "$likesCount" },
+          favorites: { $sum: "$favoritesCount" },
+          views: { $sum: "$views" },
         },
-      ]),
-    ]);
-
-    res.json({
-      success: true,
-      user,
-      lessons: publicLessons,
-      stats: {
-        publicLessons: total,
-        likes: totals[0]?.likes || 0,
-        favorites: totals[0]?.favorites || 0,
-        views: totals[0]?.views || 0,
       },
-      pagination: {
-        total,
-        page,
-        limit,
-        pages: Math.ceil(total / limit),
-      },
-    });
-  } catch (error) {
-    console.error("Error fetching user:", error);
-    res.status(500).json({ success: false, message: "Server error" });
-  }
+      { $project: { _id: 0 } },
+    ]),
+  ]);
+
+  const stats = totals ?? { publicLessons: 0, likes: 0, favorites: 0, views: 0 };
+  res.json({
+    success: true,
+    user: author,
+    lessons: await presentLessons(lessons, viewer),
+    stats,
+    pagination: makePagination(stats.publicLessons, page, limit),
+  });
 };
 
-// Update user profile
-export const updateUserProfile = async (req, res) => {
-  try {
-    const { name, photoURL } = req.body;
-    const user = await User.findOne({ uid: req.user.uid });
+// --- Admin -----------------------------------------------------------------
 
-    if (!user) {
-      return res
-        .status(404)
-        .json({ success: false, message: "User not found" });
-    }
-
-    if (name) user.name = name;
-    if (photoURL) user.photoURL = photoURL;
-
-    await user.save();
-    res.json({ success: true, message: "Profile updated successfully", user });
-  } catch (error) {
-    console.error("Error updating profile:", error);
-    res.status(500).json({ success: false, message: "Server error" });
-  }
+const loadTarget = async (req) => {
+  const target = await User.findById(req.body.userId);
+  if (!target) throw notFound("User");
+  return target;
 };
 
-// Promote user to admin (admin only)
-export const promoteToAdmin = async (req, res) => {
-  try {
-    const { userId } = req.body;
-
-    const user = await User.findByIdAndUpdate(
-      userId,
-      { role: "admin" },
-      { new: true },
-    );
-
-    if (!user) {
-      return res
-        .status(404)
-        .json({ success: false, message: "User not found" });
-    }
-
-    res.json({ success: true, message: "User promoted to admin", user });
-  } catch (error) {
-    console.error("Error promoting user:", error);
-    res.status(500).json({ success: false, message: "Server error" });
-  }
+const audit = (req, action, target, detail = {}) => {
+  console.info(
+    JSON.stringify({
+      level: "audit",
+      action,
+      actor: req.dbUser._id,
+      target: target._id,
+      ...detail,
+    }),
+  );
 };
 
-// Assign any role (admin/moderator/user)
 export const assignRole = async (req, res) => {
-  try {
-    const { userId, role } = req.body;
-    if (!["user", "admin", "moderator"].includes(role)) {
-      return res.status(400).json({ success: false, message: "Invalid role" });
-    }
+  const { role } = req.body;
+  if (!ROLES.includes(role)) throw badRequest("Invalid role");
 
-    const user = await User.findByIdAndUpdate(userId, { role }, { new: true });
-    if (!user)
-      return res
-        .status(404)
-        .json({ success: false, message: "User not found" });
-    res.json({ success: true, message: "Role updated", user });
-  } catch (error) {
-    console.error("Error assigning role:", error);
-    res.status(500).json({ success: false, message: "Server error" });
+  const target = await loadTarget(req);
+  if (target._id.equals(req.dbUser._id)) {
+    throw badRequest("You cannot change your own role.");
   }
+  target.role = role;
+  await target.save();
+  audit(req, "assign-role", target, { role });
+  res.json({ success: true, user: presentAccount(target) });
 };
 
-// Toggle premium status (admin only)
-export const togglePremium = async (req, res) => {
-  try {
-    const { userId, isPremium } = req.body;
-    const user = await User.findByIdAndUpdate(
-      userId,
-      { isPremium: !!isPremium },
-      { new: true },
-    );
-    if (!user)
-      return res
-        .status(404)
-        .json({ success: false, message: "User not found" });
-    res.json({ success: true, message: "User premium status updated", user });
-  } catch (error) {
-    console.error("Error toggling premium:", error);
-    res.status(500).json({ success: false, message: "Server error" });
-  }
+const setFlag = (field) => async (req, res) => {
+  const value = req.body[field];
+  if (typeof value !== "boolean") throw badRequest(`Invalid ${field}`);
+
+  const target = await loadTarget(req);
+  target[field] = value;
+  await target.save();
+  audit(req, `set-${field}`, target, { value });
+  res.json({ success: true, user: presentAccount(target) });
 };
 
-// Set or remove special badge for a user (admin only)
-export const setSpecialBadge = async (req, res) => {
-  try {
-    const { userId, specialBadge } = req.body;
-    const user = await User.findByIdAndUpdate(
-      userId,
-      { specialBadge: !!specialBadge },
-      { new: true },
-    );
-    if (!user)
-      return res
-        .status(404)
-        .json({ success: false, message: "User not found" });
-    res.json({ success: true, message: "User badge updated", user });
-  } catch (error) {
-    console.error("Error setting badge:", error);
-    res.status(500).json({ success: false, message: "Server error" });
-  }
-};
+export const setPremium = setFlag("isPremium");
+export const setSpecialBadge = setFlag("specialBadge");
 
-// Delete user (admin only)
 export const deleteUser = async (req, res) => {
-  try {
-    const { userId } = req.body;
-
-    const user = await User.findByIdAndDelete(userId);
-
-    if (!user) {
-      return res
-        .status(404)
-        .json({ success: false, message: "User not found" });
-    }
-
-    const lessons = await Lesson.find({ userId }).select("_id");
-    const lessonIds = lessons.map((lesson) => lesson._id);
-    const favoritesOnDeletedLessons = await Favorite.find({
-      lessonId: { $in: lessonIds },
-    }).select("userId");
-    const usersWhoSavedDeletedLessons = favoritesOnDeletedLessons.map(
-      (favorite) => favorite.userId,
-    );
-    const deletedUserFavorites = await Favorite.find({ userId }).select(
-      "lessonId",
-    );
-    const lessonsSavedByDeletedUser = deletedUserFavorites.map(
-      (favorite) => favorite.lessonId,
-    );
-
-    await Promise.all([
-      Lesson.deleteMany({ userId }),
-      Comment.deleteMany({
-        $or: [{ userId }, { lessonId: { $in: lessonIds } }],
-      }),
-      Favorite.deleteMany({
-        $or: [{ userId }, { lessonId: { $in: lessonIds } }],
-      }),
-      LessonReport.deleteMany({
-        $or: [{ reporterUserId: userId }, { lessonId: { $in: lessonIds } }],
-      }),
-      Lesson.updateMany(
-        { _id: { $in: lessonsSavedByDeletedUser }, favoritesCount: { $gt: 0 } },
-        { $inc: { favoritesCount: -1 } },
-      ),
-      User.updateMany(
-        { _id: { $in: usersWhoSavedDeletedLessons }, lessonsSaved: { $gt: 0 } },
-        { $inc: { lessonsSaved: -1 } },
-      ),
-    ]);
-
-    res.json({
-      success: true,
-      message: "User and related data deleted successfully",
-    });
-  } catch (error) {
-    console.error("Error deleting user:", error);
-    res.status(500).json({ success: false, message: "Server error" });
+  const target = await loadTarget(req);
+  if (target._id.equals(req.dbUser._id)) {
+    throw badRequest("Delete your own account from your profile page.");
   }
+  await deleteUserCascade(target);
+  audit(req, "delete-user", target);
+  res.json({ success: true });
 };
 
-// Get platform analytics (admin only)
-export const getAdminAnalytics = async (req, res) => {
-  try {
-    const since = new Date();
-    since.setDate(since.getDate() - 30);
+export const getAllUsers = async (req, res) => {
+  const { page, limit, skip } = parsePagination(req.query);
+  const pattern = searchPattern(req.query.search);
+  const query = pattern ? { $or: [{ name: pattern }, { email: pattern }] } : {};
 
-    const [
+  const [total, users] = await Promise.all([
+    User.countDocuments(query),
+    User.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+  ]);
+
+  res.json({
+    success: true,
+    users: users.map(presentAccount),
+    pagination: makePagination(total, page, limit),
+  });
+};
+
+const dailyCounts = (Model, since) =>
+  Model.aggregate([
+    { $match: { createdAt: { $gte: since } } },
+    {
+      $group: {
+        _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } },
+        count: { $sum: 1 },
+      },
+    },
+    { $sort: { _id: 1 } },
+  ]);
+
+export const getAdminAnalytics = async (req, res) => {
+  const since = new Date();
+  since.setUTCHours(0, 0, 0, 0);
+  since.setUTCDate(since.getUTCDate() - 29);
+
+  const [
+    totalUsers,
+    premiumUsers,
+    totalLessons,
+    publicLessons,
+    pendingReports,
+    contributors,
+    newLessons,
+    topCategories,
+    userGrowth,
+    lessonGrowth,
+  ] = await Promise.all([
+    User.countDocuments(),
+    User.countDocuments({ isPremium: true }),
+    Lesson.countDocuments(),
+    Lesson.countDocuments({ visibility: "Public" }),
+    LessonReport.countDocuments({ status: "Pending" }),
+    Lesson.distinct("userId", { createdAt: { $gte: since } }),
+    Lesson.countDocuments({ createdAt: { $gte: since } }),
+    Lesson.aggregate([
+      { $match: { visibility: "Public" } },
+      { $group: { _id: "$category", count: { $sum: 1 } } },
+      { $sort: { count: -1, _id: 1 } },
+    ]),
+    dailyCounts(User, since),
+    dailyCounts(Lesson, since),
+  ]);
+
+  res.json({
+    success: true,
+    analytics: {
+      since,
       totalUsers,
       premiumUsers,
       totalLessons,
       publicLessons,
-      privateLessons,
-      totalReports,
-      activeContributors,
+      privateLessons: totalLessons - publicLessons,
+      pendingReports,
+      activeContributors: contributors.length,
       newLessons,
-      featuredLessons,
       topCategories,
       userGrowth,
       lessonGrowth,
-    ] = await Promise.all([
-      User.countDocuments(),
-      User.countDocuments({ isPremium: true }),
-      Lesson.countDocuments(),
-      Lesson.countDocuments({ visibility: "Public" }),
-      Lesson.countDocuments({ visibility: "Private" }),
-      LessonReport.countDocuments(),
-      Lesson.distinct("userId", { createdAt: { $gte: since } }).then(
-        (ids) => ids.length,
-      ),
-      Lesson.countDocuments({ createdAt: { $gte: since } }),
-      Lesson.countDocuments({ isFeatured: true }),
-      Lesson.aggregate([
-        { $match: { visibility: "Public" } },
-        { $group: { _id: "$category", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 6 },
-      ]),
-      User.aggregate([
-        { $match: { createdAt: { $gte: since } } },
-        {
-          $group: {
-            _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } },
-            count: { $sum: 1 },
-          },
-        },
-        { $sort: { _id: 1 } },
-      ]),
-      Lesson.aggregate([
-        { $match: { createdAt: { $gte: since } } },
-        {
-          $group: {
-            _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } },
-            count: { $sum: 1 },
-          },
-        },
-        { $sort: { _id: 1 } },
-      ]),
-    ]);
-
-    res.json({
-      success: true,
-      analytics: {
-        totalUsers,
-        premiumUsers,
-        totalLessons,
-        publicLessons,
-        privateLessons,
-        totalReports,
-        activeContributors,
-        newLessons,
-        featuredLessons,
-        topCategories,
-        userGrowth,
-        lessonGrowth,
-      },
-    });
-  } catch (error) {
-    console.error("Error fetching analytics:", error);
-    res.status(500).json({ success: false, message: "Server error" });
-  }
-};
-
-// Get all users (admin only, with pagination)
-export const getAllUsers = async (req, res) => {
-  try {
-    const { page, limit, skip } = parsePagination(req.query, {
-      limit: 10,
-      maxLimit: 50,
-    });
-    const query = {};
-    if (req.query.search) {
-      const safeSearch = escapeRegex(
-        String(req.query.search).trim().slice(0, 80),
-      );
-      query.$or = [
-        { name: { $regex: safeSearch, $options: "i" } },
-        { email: { $regex: safeSearch, $options: "i" } },
-      ];
-    }
-
-    const total = await User.countDocuments(query);
-    const users = await User.find(query)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .select("-__v");
-
-    res.json({
-      success: true,
-      users,
-      pagination: {
-        total,
-        page,
-        limit,
-        ...makePagination(total, page, limit),
-      },
-    });
-  } catch (error) {
-    console.error("Error fetching users:", error);
-    res.status(500).json({ success: false, message: "Server error" });
-  }
+    },
+  });
 };
