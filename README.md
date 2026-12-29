@@ -4,6 +4,10 @@ A site where people write down what life taught them and read what it taught oth
 
 Live site: https://digital-life-lessons-client.vercel.app
 
+| Light theme | Dark theme |
+| --- | --- |
+| ![Home page in the light theme](.github/screenshots/home-light.png) | ![Home page in the dark theme](.github/screenshots/home-dark.png) |
+
 ## What is in here
 
 | Folder | What it is |
