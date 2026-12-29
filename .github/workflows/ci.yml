@@ -33,6 +33,11 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run test:ci
+      # Vercel cannot require() ES modules. The jose override in package.json
+      # exists for this; without it every request to the live API fails.
+      - name: Loads under Vercel's module rules
+        if: matrix.package == 'server'
+        run: node --no-experimental-require-module -e 'require("firebase-admin/app"); require("firebase-admin/auth")'
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run build --if-present
 
