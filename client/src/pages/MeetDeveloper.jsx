@@ -10,7 +10,7 @@ import { SUPPORT_EMAIL } from "../lib/contact";
 
 const LINKS = [
   ["LinkedIn", "https://www.linkedin.com/in/ms-hossen/", FaLinkedinIn],
-  ["GitHub", "https://github.com/MSabbirHossen", FaGithub],
+  ["GitHub", "https://github.com/sabb1rhossen", FaGithub],
   ["Instagram", "https://www.instagram.com/parttimecoder/", FaInstagram],
   ["Facebook", "https://www.facebook.com/parttimecoder/", FaFacebookF],
 ];
@@ -37,7 +37,7 @@ const MeetDeveloper = () => {
         <p className="mt-4 text-lg">
           The code is{" "}
           <a
-            href="https://github.com/MSabbirHossen/Digital-Life-Lessons"
+            href="https://github.com/sabb1rhossen/Digital-Life-Lessons"
             className="link"
           >
             open on GitHub
