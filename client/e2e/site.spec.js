@@ -8,7 +8,7 @@ const PUBLIC_PAGES = [
   ["/login", "Sign in"],
   ["/register", "Create your account"],
   ["/reset-password", "Reset your password"],
-  ["/meet-the-developer", "Hi, I am MS Hossen"],
+  ["/meet-the-developer", "Md. Sabbir Hossen"],
   ["/privacy", "Privacy policy"],
   ["/terms", "Terms of use"],
   ["/nowhere", "There is no page at this address"],
